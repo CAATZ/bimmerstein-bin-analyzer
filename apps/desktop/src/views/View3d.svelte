@@ -1,6 +1,6 @@
 <!-- apps/desktop/src/views/View3d.svelte -->
 <script lang="ts">
-  import { maps, potentialMaps, selection, transposeMaps, viewParams, workingBytes } from '../store/stores.js';
+  import { selectedMap, selection, transposeMaps, viewParams, workingBytes } from '../store/stores.js';
   import { surfaceFromMap, gridFromSelection, type SurfaceGrid } from '../lib/griddata.js';
   import { SurfaceRenderer } from './surface.js';
 
@@ -14,10 +14,7 @@
     const wb = $workingBytes;
     const sel = $selection;
     if (!wb || !sel) return null;
-    if (sel.mapId !== undefined) {
-      const m = [...$maps, ...$potentialMaps].find((x) => x.id === sel.mapId);
-      if (m) return surfaceFromMap(wb, m, $transposeMaps);
-    }
+    if ($selectedMap) return surfaceFromMap(wb, $selectedMap, $transposeMaps);
     return gridFromSelection(wb, sel.start, sel.end, sel.cols ?? $viewParams.columns, $viewParams.format);
   });
 

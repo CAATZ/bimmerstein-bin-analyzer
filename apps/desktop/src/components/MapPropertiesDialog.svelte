@@ -1,7 +1,8 @@
 <!-- apps/desktop/src/components/MapPropertiesDialog.svelte -->
 <script lang="ts">
+  import { modalFocus } from '../lib/modalfocus.js';
   import { onMount, untrack } from 'svelte';
-  import type { AxisDef, AxisLibEntry, MapDef, Scaling } from '@binanalyzer/core';
+  import type { AxisDef, AxisLibEntry, MapDef } from '@binanalyzer/core';
   import { formatPhysical, readAxisValues } from '@binanalyzer/core';
   import { buildPoolIndex, classifyRegions, DEFAULT_SCAN_CONFIG, poolAnchors, scanPrefixedAxes, type PoolAnchor, type PrefixedAxis } from '@binanalyzer/engine';
   import * as actions from '../store/actions.js';
@@ -30,12 +31,16 @@
   let factor = $state(String(initial.scaling.factor));
   let offset = $state(String(initial.scaling.offset));
   let digits = $state(String(initial.scaling.digits));
-  const conversionExample = $derived.by(() => {
-    const f = Number(factor), o = Number(offset), d = Number(digits);
-    if ([factor, offset, digits].some((v) => v.trim() === '') || ![f, o, d].every(Number.isFinite) || d < 0) return 'Enter numeric factor, offset and digits to preview the conversion.';
-    const scaling = { ...map.scaling, factor: f, offset: o, digits: Math.min(20, Math.trunc(d)), units };
-    return `Raw 100 → ${formatPhysical(100, scaling)} ${map.scaling.rawExpression !== undefined ? '(raw fallback)' : units}`.trim();
-  });
+  let scaleFields: HTMLFieldSetElement;
+  const invalidField = $derived(
+    !factor.trim() || !Number.isFinite(Number(factor)) ? 'factor' :
+    !offset.trim() || !Number.isFinite(Number(offset)) ? 'offset' :
+    !digits.trim() || !Number.isInteger(Number(digits)) || Number(digits) < 0 || Number(digits) > 100 ? 'digits' : null
+  );
+  const draftScaling = $derived({ ...initial.scaling, factor: Number(factor), offset: Number(offset), digits: Number(digits), units });
+  const conversionExample = $derived(invalidField
+    ? (invalidField === 'digits' ? 'Enter a whole number of digits from 0 to 100.' : 'Enter a numeric ' + invalidField + '.')
+    : ('Raw 100 → ' + formatPhysical(100, draftScaling) + ' ' + (initial.scaling.rawExpression !== undefined ? '(raw fallback)' : units)).trim());
 
   // Axis operations apply IMMEDIATELY via setMapAxis (each validated + toasted);
   // name/category/scaling stay staged on Save as before. Read the live map from
@@ -177,7 +182,7 @@
     const o = Number(axOffset);
     const d = Number(axDigits);
     if (
-      axAddress.trim() === '' || // Number('') is 0 — a blank field must not silently become address 0x0
+      [axFactor, axOffset, axDigits].some(value => !value.trim()) || axAddress.trim() === '' || // Number('') is 0 — a blank field must not silently become address 0x0
       !Number.isInteger(address) || address < 0 || !Number.isInteger(count) || count < 1 ||
       (width !== 1 && width !== 2 && width !== 4) ||
       !Number.isFinite(f) || !Number.isFinite(o) || !Number.isInteger(d) || d < 0
@@ -204,20 +209,11 @@
   }
 
   function save(): void {
-    const f = Number(factor);
-    const o = Number(offset);
-    const d = Number(digits);
-    if (!Number.isFinite(f) || !Number.isFinite(o) || !Number.isFinite(d) || d < 0) {
-      actions.pushToast('error', 'factor/offset/digits must be numbers (digits ≥ 0)');
+    if (invalidField) {
+      scaleFields.querySelector<HTMLInputElement>('[name="' + invalidField + '"]')?.focus();
       return;
     }
-    // Preserve an imported non-affine expression (spec §3: never silently
-    // mis-scale — toPhysical returns raw while rawExpression is set). This
-    // matches the dialog's own on-screen note; exactOptionalPropertyTypes:
-    // add the key only when it exists.
-    const scaling: Scaling = { factor: f, offset: o, units, digits: Math.trunc(d) };
-    if (map.scaling.rawExpression !== undefined) scaling.rawExpression = map.scaling.rawExpression;
-    const r = actions.updateMapMeta(map.id, { name, category, scaling });
+    const r = actions.updateMapMeta(map.id, { name, category, scaling: draftScaling });
     if (!r.ok) {
       actions.pushToast('error', r.error);
       return;
@@ -226,20 +222,20 @@
   }
 </script>
 
-<div class="overlay" role="dialog" aria-label="Map properties">
+<div class="overlay" role="dialog" aria-modal="true" use:modalFocus={onclose} aria-label="Map properties">
   <div class="dialog">
     <h3>Map properties — 0x{live.address.toString(16).toUpperCase()} · {live.rows}×{live.cols}</h3>
     <h4>Table</h4>
     <p class="axdesc">Name, category and scaling are applied when you choose Save.</p>
     <label>Name <input bind:value={name} /></label>
     <label>Category <input bind:value={category} placeholder="(none)" /></label>
-    <fieldset>
+    <fieldset bind:this={scaleFields}>
       <legend>Scaling</legend>
       <p class="axdesc">Physical value = raw × factor + offset</p>
-      <label>factor <input bind:value={factor} /></label>
-      <label>offset <input bind:value={offset} /></label>
+      <label>factor <input name="factor" aria-invalid={invalidField === 'factor'} bind:value={factor} /></label>
+      <label>offset <input name="offset" aria-invalid={invalidField === 'offset'} bind:value={offset} /></label>
       <label>units <input bind:value={units} /></label>
-      <label>digits <input bind:value={digits} /></label>
+      <label>digits <input name="digits" aria-invalid={invalidField === 'digits'} bind:value={digits} /></label>
       <output class="conversion-example" aria-label="Conversion example">{conversionExample}</output>
       {#if map.scaling.rawExpression !== undefined}
         <p class="raw">Imported non-affine expression "{map.scaling.rawExpression}" is preserved; editing factor/offset here does not remove it.</p>

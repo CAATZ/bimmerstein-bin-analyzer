@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { resolveWriteTarget } from '../src/writeguard.js';
+import { NodeFileIo } from '../src/fsio.js';
 
 vi.mock('node:fs', async (importOriginal) => {
   const actual = await importOriginal<typeof import('node:fs')>();
@@ -14,6 +15,13 @@ const root = mkdtempSync(join(tmpdir(), 'binmcp-root-'));
 const outside = mkdtempSync(join(tmpdir(), 'binmcp-out-'));
 
 describe('resolveWriteTarget', () => {
+  it('creates an export without overwriting an existing file', () => {
+    const path = join(root, 'first.csv');
+    const io = new NodeFileIo();
+    expect(io.writeText(path, 'first').ok).toBe(true);
+    expect(io.writeText(path, 'second').ok).toBe(false);
+    expect(fs.readFileSync(path, 'utf8')).toBe('first');
+  });
   it('refuses when no root was configured', () => {
     const r = resolveWriteTarget(undefined, join(root, 'x.xml'));
     expect(r.ok).toBe(false);

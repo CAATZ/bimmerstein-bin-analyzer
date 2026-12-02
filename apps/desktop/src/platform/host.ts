@@ -15,13 +15,13 @@ export interface PlatformHost {
   saveFile(title: string, defaultName: string, filters: FileFilter[]): Promise<string | null>;
   readBinary(path: string): Promise<Uint8Array>;
   readText(path: string): Promise<string>;
-  writeText(path: string, contents: string): Promise<void>;
+  writeText(path: string, contents: string, protectedPaths: string[]): Promise<void>;
   /**
    * Write bytes, replacing any existing file. The ONLY binary write in the app
    * (2026-08-11-binary-write-path §2) — every caller goes through the bin save
    * flow, and a guard test pins that.
    */
-  writeBinary(path: string, bytes: Uint8Array): Promise<void>;
+  writeBinary(path: string, bytes: Uint8Array, protectedPaths: string[]): Promise<void>;
   exists(path: string): Promise<boolean>;
   /** Read a text file, or null when it is absent/unreadable. Never throws. */
   readTextIfExists(path: string): Promise<string | null>;
@@ -35,6 +35,7 @@ export interface PlatformHost {
   mkdirp(path: string): Promise<void>;
   /** Modal yes/no; the spec §3 sha-mismatch gate. */
   confirm(message: string, title: string): Promise<boolean>;
+  projectDecision(message: string): Promise<'save' | 'discard' | 'cancel'>;
   /** OS file drops onto the window; resolves to an unsubscribe fn. */
   onFileDrop(handler: (paths: string[]) => void): Promise<() => void>;
   /**

@@ -10,7 +10,7 @@ import {
   reloadFamilies,
   removeFamilyModule,
 } from '../src/platform/familyflows.js';
-import { FakeHost } from './flows.test.js';
+import { FakeHost } from './fake-host.js';
 
 const APPDATA = '/appdata';
 const MOD = (id: string): string =>

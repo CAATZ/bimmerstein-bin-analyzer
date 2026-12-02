@@ -34,9 +34,9 @@ verification, or export definitions for another editor.
 
 ![BimmerStein Bin Analyzer workspace with synthetic demonstration data](manual/images/workspace.png)
 
-**Current release: [v0.2.19](https://github.com/CAATZ/bimmerstein-bin-analyzer/releases/tag/v0.2.19).**
-This release adds the refreshed workspace, contextual selection confirmation,
-an About menu and an offline user manual. The manual describes version 0.2.19.
+Version 0.2.20 tracks unsaved project changes, makes original-value comparison
+read-only, and keeps checksum and save reports readable in smaller windows.
+Download the [latest Windows release](https://github.com/CAATZ/bimmerstein-bin-analyzer/releases/latest).
 
 ## What you can do
 
@@ -167,4 +167,4 @@ any vehicle or ECU manufacturer.
 
 Third-party components bundled in the installers are attributed in [NOTICE](NOTICE).
 
-Copyright © 2026 BimmerStein Bin Analyzer contributors. License: [GPL-3.0-or-later](LICENSE).
+Copyright © 2026 BimmerStein Bin Analyzer contributors. [GPL-3.0-or-later license](LICENSE.txt).

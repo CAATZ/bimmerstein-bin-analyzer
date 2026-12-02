@@ -1,5 +1,6 @@
 <!-- apps/desktop/src/components/FamiliesDialog.svelte -->
 <script lang="ts">
+  import { modalFocus } from '../lib/modalfocus.js';
   import { onDestroy, onMount } from 'svelte';
   import { popModal, pushModal } from '../store/actions.js';
   import { configuredFamilyPaths, loadedFamilies } from '../store/families.js';
@@ -21,7 +22,7 @@
 </script>
 
 <div class="backdrop">
-  <div class="panel" role="dialog" aria-modal="true" aria-label="Families">
+  <div class="panel" role="dialog" aria-modal="true" use:modalFocus={onclose} aria-label="Families">
     <h2>Families</h2>
     <p class="reason">
       Drop a <code>.js</code> module into {familiesFolder(appLocalData)} — or add one below.

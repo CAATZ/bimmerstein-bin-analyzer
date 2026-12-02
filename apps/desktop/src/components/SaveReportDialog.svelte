@@ -1,5 +1,6 @@
 <!-- apps/desktop/src/components/SaveReportDialog.svelte -->
 <script lang="ts">
+  import { modalFocus } from '../lib/modalfocus.js';
   import { onMount } from 'svelte';
   import { lastSave } from '../store/stores.js';
   import * as actions from '../store/actions.js';
@@ -14,8 +15,8 @@
   });
 </script>
 
-<div class="backdrop">
-  <div class="dialog" role="dialog" aria-label="Save report">
+<div class="report-backdrop">
+  <div class="dialog" role="dialog" aria-modal="true" use:modalFocus={onClose} aria-label="Save report">
     <h2>Save</h2>
     {#if $lastSave === null}
       <p>Nothing has been saved in this session.</p>
@@ -25,7 +26,7 @@
       {#if $lastSave.path}<p class="mono">{$lastSave.path}</p>{/if}
     {:else}
       <p class="verdict {$lastSave.verdict.kind === 'corrected' ? 'ok' : 'bad'}">
-        {verdictHeadline($lastSave.verdict)}
+        {verdictHeadline($lastSave.verdict, $lastSave.corrected.length)}
       </p>
       <p class="mono">
         {$lastSave.path} · {$lastSave.size.toLocaleString()} B · sha {$lastSave.sha256.slice(0, 16)}…
@@ -58,9 +59,6 @@
 </div>
 
 <style>
-  .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: grid; place-items: center; }
-  .dialog { display: flex; flex-direction: column; max-height: 80vh; min-width: 34rem;
-            padding: 1rem; background: var(--bg, #1e1e1e); border-radius: 6px; }
   .rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
   .row { display: grid; grid-template-columns: 10rem 8rem 1fr; gap: .5rem;
          padding: .25rem 0; font-family: monospace; font-size: .85rem; }

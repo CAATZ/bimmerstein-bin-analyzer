@@ -1,5 +1,6 @@
 <!-- apps/desktop/src/components/AxisLibraryDialog.svelte -->
 <script lang="ts">
+  import { modalFocus } from '../lib/modalfocus.js';
   import { onMount } from 'svelte';
   import { get } from 'svelte/store';
   import type { AxisDef, AxisLibEntry } from '@binanalyzer/core';
@@ -100,7 +101,7 @@
     const o = Number(fOffset);
     const d = Number(fDigits);
     if (
-      fAddress.trim() === '' || // Number('') is 0 — a blank field must not silently become address 0x0
+      [fFactor, fOffset, fDigits].some(value => !value.trim()) || fAddress.trim() === '' || // Number('') is 0 — a blank field must not silently become address 0x0
       !Number.isInteger(rawAddr) || rawAddr < 0 || !Number.isInteger(count) || count < 1 ||
       (width !== 1 && width !== 2 && width !== 4) ||
       !Number.isFinite(f) || !Number.isFinite(o) || !Number.isInteger(d) || d < 0
@@ -193,7 +194,7 @@
   let expanded: string | null = $state(null);
 </script>
 
-<div class="overlay" role="dialog" aria-label="Axis library">
+<div class="overlay" role="dialog" aria-modal="true" use:modalFocus={onclose} aria-label="Axis library">
   <div class="dialog">
     <h3>Axis library ({$axisLibrary.length})</h3>
     <div class="body">
@@ -253,40 +254,42 @@
 </div>
 
 {#if formOpen}
-  <div class="overlay inner" role="dialog" aria-label={editId === null ? 'New axis' : 'Edit axis'}>
+  <div class="overlay inner" role="dialog" aria-modal="true" use:modalFocus={() => (formOpen = false)} aria-label={editId === null ? 'New axis' : 'Edit axis'}>
     <div class="dialog narrow">
       <h3>{editId === null ? 'New axis' : 'Edit axis'}</h3>
-      <label>Name <input bind:value={fName} /></label>
-      <label>Address <input bind:value={fAddress} placeholder="0x…" /></label>
-      {#if fullRead}
-        <label class="sa">
-          <input type="checkbox" bind:checked={fAddressIsSa} />
-          address is a RomRaider storageaddress (convert to file offset)
+      <div class="body">
+        <label>Name <input bind:value={fName} /></label>
+        <label>Address <input bind:value={fAddress} placeholder="0x…" /></label>
+        {#if fullRead}
+          <label class="sa">
+            <input type="checkbox" bind:checked={fAddressIsSa} />
+            address is a RomRaider storageaddress (convert to file offset)
+          </label>
+        {/if}
+        <label>Count <input bind:value={fCount} /></label>
+        <label>width
+          <select bind:value={fWidth}>
+            <option value="1">1</option>
+            <option value="2">2</option>
+            <option value="4">4</option>
+          </select>
         </label>
-      {/if}
-      <label>Count <input bind:value={fCount} /></label>
-      <label>width
-        <select bind:value={fWidth}>
-          <option value="1">1</option>
-          <option value="2">2</option>
-          <option value="4">4</option>
-        </select>
-      </label>
-      <label><input type="checkbox" bind:checked={fSigned} /> signed</label>
-      <label>endian
-        <select bind:value={fEndian}>
-          <option value="little">LoHi (LE)</option>
-          <option value="big">HiLo (BE)</option>
-        </select>
-      </label>
-      <fieldset>
-        <legend>Scaling (physical = raw × factor + offset)</legend>
-        <label>factor <input bind:value={fFactor} /></label>
-        <label>offset <input bind:value={fOffset} /></label>
-        <label>units <input bind:value={fUnits} /></label>
-        <label>digits <input bind:value={fDigits} /></label>
-      </fieldset>
-      <label>Notes <input bind:value={fNotes} /></label>
+        <label><input type="checkbox" bind:checked={fSigned} /> signed</label>
+        <label>endian
+          <select bind:value={fEndian}>
+            <option value="little">LoHi (LE)</option>
+            <option value="big">HiLo (BE)</option>
+          </select>
+        </label>
+        <fieldset>
+          <legend>Scaling (physical = raw × factor + offset)</legend>
+          <label>factor <input bind:value={fFactor} /></label>
+          <label>offset <input bind:value={fOffset} /></label>
+          <label>units <input bind:value={fUnits} /></label>
+          <label>digits <input bind:value={fDigits} /></label>
+        </fieldset>
+        <label>Notes <input bind:value={fNotes} /></label>
+      </div>
       <div class="row">
         <button onclick={() => (formOpen = false)}>Cancel</button>
         <button onclick={submitForm}>{editId === null ? 'Create' : 'Save'}</button>
@@ -296,7 +299,7 @@
 {/if}
 
 {#if pendingRestamp !== null}
-  <div class="overlay inner" role="dialog" aria-label="Update attached maps">
+  <div class="overlay inner" role="dialog" aria-modal="true" use:modalFocus={() => (pendingRestamp = null)} aria-label="Update attached maps">
     <div class="dialog narrow">
       <h3>Update {pendingRestamp.count} attached map slot(s)?</h3>
       <p class="hint">The entry changed. Attached maps keep their old stamps until updated; misfits are skipped and reported.</p>
@@ -309,7 +312,7 @@
 {/if}
 
 {#if attaching !== null}
-  <div class="overlay inner" role="dialog" aria-label="Attach axis to maps">
+  <div class="overlay inner" role="dialog" aria-modal="true" use:modalFocus={() => (attaching = null)} aria-label="Attach axis to maps">
     <div class="dialog">
       <h3>Attach "{attaching.name}" — {targets.length} fitting slot(s)</h3>
       <!-- spec §6: warn at attach time, never 19-maps-late at export -->
@@ -360,14 +363,14 @@
     border: 1px solid #3a3f48;
     border-radius: 8px;
     padding: 16px;
-    width: 640px;
+    width: min(640px, calc(100vw - 24px));
     max-height: 80vh;
     display: flex;
     flex-direction: column;
     gap: 8px;
   }
   .dialog.narrow {
-    width: 400px;
+    width: min(400px, calc(100vw - 24px));
   }
   .body {
     overflow-y: auto;

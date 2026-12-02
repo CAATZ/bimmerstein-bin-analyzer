@@ -114,6 +114,9 @@ function mapShapeError(m: unknown): string | undefined {
   if (typeof m !== 'object' || m === null) return 'not an object';
   const d = m as Partial<MapDef>;
   if (typeof d.id !== 'string' || typeof d.name !== 'string') return 'missing id/name';
+  if (d.category !== undefined && typeof d.category !== 'string') return 'invalid category';
+  if (d.confidence !== undefined && !isFiniteNumber(d.confidence)) return 'invalid confidence';
+  if (d.detector !== undefined && !['family', 'structural', 'pool', 'generic'].includes(d.detector)) return 'invalid detector';
   if (typeof d.address !== 'number' || typeof d.rows !== 'number' || typeof d.cols !== 'number') {
     return 'missing address/rows/cols';
   }

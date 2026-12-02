@@ -116,11 +116,12 @@ describe('presentation', () => {
   });
 
   it('every verdict has a headline that names what is wrong', () => {
-    expect(verdictHeadline({ kind: 'corrected' })).toMatch(/corrected/i);
-    expect(verdictHeadline({ kind: 'unrecognised' })).toMatch(/not checksum-corrected/i);
-    expect(verdictHeadline({ kind: 'structure-changed' })).toMatch(/no longer recognis/i);
-    expect(verdictHeadline({ kind: 'covered-by-uncorrected', checksumId: 'program', coveredBytes: 3 })).toMatch(/program/);
-    expect(verdictHeadline({ kind: 'covered-by-uncorrected', checksumId: 'program', coveredBytes: 3 })).toMatch(/3/);
-    expect(verdictHeadline({ kind: 'invalid-after-correction', mismatched: 2 })).toMatch(/still/i);
+    expect(verdictHeadline({ kind: 'corrected' }, 0)).toMatch(/no correction was needed/i);
+    expect(verdictHeadline({ kind: 'corrected' }, 2)).toMatch(/corrected/i);
+    expect(verdictHeadline({ kind: 'unrecognised' }, 2)).toMatch(/not checksum-corrected/i);
+    expect(verdictHeadline({ kind: 'structure-changed' }, 2)).toMatch(/no longer recognis/i);
+    expect(verdictHeadline({ kind: 'covered-by-uncorrected', checksumId: 'program', coveredBytes: 3 }, 2)).toMatch(/program/);
+    expect(verdictHeadline({ kind: 'covered-by-uncorrected', checksumId: 'program', coveredBytes: 3 }, 2)).toMatch(/3/);
+    expect(verdictHeadline({ kind: 'invalid-after-correction', mismatched: 2 }, 2)).toMatch(/still/i);
   });
 });

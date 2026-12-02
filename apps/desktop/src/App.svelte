@@ -17,10 +17,9 @@
   import PreviewPanel from './views/PreviewPanel.svelte';
   import { resolveKey } from './lib/keymap.js';
   import { isCurveShaped } from './lib/curvedata.js';
-  import { isSwitch } from './lib/switchdata.js';
   import * as actions from './store/actions.js';
-  import type { MapDef } from '@binanalyzer/core';
-  import { bin, cellRange, lastSave, maps, modalOpen, potentialMaps, selection, showOriginal, viewParams } from './store/stores.js';
+  import { isSwitch } from '@binanalyzer/core';
+  import { bin, cellRange, lastSave, modalOpen, selectedMap, showOriginal, viewParams } from './store/stores.js';
   import { tauriHost } from './platform/tauri.js';
   import { confirmCloseFlow, loadBinFromPath, saveBinFlow, saveProjectFlow } from './platform/flows.js';
   import { isModalOutcome } from './lib/savereport.js';
@@ -61,10 +60,9 @@
    *  means no target — a stray keypress must never rewrite the whole map, so
    *  the user is told to select a range first instead. */
   function stepSelectedMapValues(steps: 1 | -1): void {
-    const sel = $selection;
-    if (sel?.mapId === undefined) return;
-    const m: MapDef | undefined = [...$maps, ...$potentialMaps].find((x) => x.id === sel.mapId);
+    const m = $selectedMap;
     if (m === undefined) return;
+    if ($showOriginal) return;
     const cells = actions.cellsForDelta(m, $cellRange);
     if (cells.length === 0) {
       actions.pushToast('info', "'+'/'-' steps the current cell range — select a range first");
@@ -85,6 +83,10 @@
       inEditable: isEditable(e.target),
     });
     if (action === undefined) return;
+    if ($showOriginal && $viewParams.viewMode === 'map' && (action === 'undo' || action === 'redo')) {
+      e.preventDefault();
+      return;
+    }
     e.preventDefault();
     switch (action) {
       case 'columns-inc': actions.adjustColumns(1); break;
@@ -106,19 +108,8 @@
     }
   }
 
-  const selectedIsCurve = $derived.by((): boolean => {
-    const sel = $selection;
-    if (!sel || sel.mapId === undefined) return false;
-    const m = [...$maps, ...$potentialMaps].find((x) => x.id === sel.mapId);
-    return m !== undefined && isCurveShaped(m);
-  });
-
-  const selectedIsSwitch = $derived.by((): boolean => {
-    const sel = $selection;
-    if (!sel || sel.mapId === undefined) return false;
-    const m = [...$maps, ...$potentialMaps].find((x) => x.id === sel.mapId);
-    return m !== undefined && isSwitch(m);
-  });
+  const selectedIsCurve = $derived($selectedMap !== undefined && isCurveShaped($selectedMap));
+  const selectedIsSwitch = $derived($selectedMap !== undefined && isSwitch($selectedMap));
 
   onMount(() => {
     const subscription = tauriHost.onFileDrop((paths) => {

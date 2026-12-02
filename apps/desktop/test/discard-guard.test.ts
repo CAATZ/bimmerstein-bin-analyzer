@@ -1,7 +1,7 @@
 import { get } from 'svelte/store';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { ms41TuneImage } from './ms41-image.js';
-import { FakeHost } from './flows.test.js';
+import { FakeHost } from './fake-host.js';
 import * as a from '../src/store/actions.js';
 import { bin, maps, toasts, workingBytes } from '../src/store/stores.js';
 import { closeBinFlow, confirmCloseFlow, loadBinFromPath, openProjectFlow, saveBinFlow, saveProjectFlow } from '../src/platform/flows.js';
@@ -156,6 +156,37 @@ describe('saving a project while the bin is dirty', () => {
 });
 
 describe('closing the app with unsaved byte changes', () => {
+  it('offers to save an existing project again when Save Bin As changes its referenced filename', async () => {
+    const host = new FakeHost();
+    host.files.set(A, ms41TuneImage());
+    await loadBinFromPath(host, A);
+    host.saveAnswers = ['project.json', 'another.bin'];
+    expect(await saveProjectFlow(host)).toBe(true);
+    expect(await saveBinFlow(host, { promptAlways: true })).toBe(true);
+    expect(await confirmCloseFlow(host)).toBe(false);
+    host.projectAnswer = 'discard';
+    expect(await confirmCloseFlow(host)).toBe(true);
+  });
+
+  it('preserves project edits on Cancel and on a cancelled project save', async () => {
+    const host = new FakeHost();
+    host.files.set(A, ms41TuneImage());
+    await loadBinFromPath(host, A);
+    a.addImportedMaps([byteMap(0x1010)]);
+    expect(await confirmCloseFlow(host)).toBe(false);
+    host.projectAnswer = 'save';
+    expect(await confirmCloseFlow(host)).toBe(false);
+    host.saveAnswers = ['project.json'];
+    expect(await confirmCloseFlow(host)).toBe(true);
+    expect(host.files.has('project.json')).toBe(true);
+    expect(await confirmCloseFlow(host)).toBe(true);
+    a.removeMap('m');
+    host.projectAnswer = 'cancel';
+    expect(await confirmCloseFlow(host)).toBe(false);
+    a.undo();
+    expect(await confirmCloseFlow(host)).toBe(true);
+  });
+
   it('a clean session closes with no prompt', async () => {
     const host = new FakeHost();
     host.files.set(A, ms41TuneImage());

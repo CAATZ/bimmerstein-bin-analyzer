@@ -29,8 +29,7 @@ build step — the server runs from source under `tsx`.
 ```
 
 Add `"--allow-write", "/absolute/path/to/an/output/dir"` to `args` to let
-`export_definition` write files there (and nowhere else — symlinks are
-resolved before the check).
+`export_definition` create files in that directory. Choose a new filename for each export.
 
 The launcher works from any working directory. It is not published to a
 registry: the workspace packages are private and depend on each other with

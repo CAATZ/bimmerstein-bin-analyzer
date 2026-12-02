@@ -8,7 +8,7 @@ import {
 import { identifyBin } from '@binanalyzer/families';
 import * as actions from '../store/actions.js';
 import { listRomIds } from '../lib/romlist.js';
-import { addressFrame, bin, binPath, framePromptAnswered, maps, pendingPack, potentialMaps, saveTarget, workingBytes } from '../store/stores.js';
+import { addressFrame, bin, binPath, framePromptAnswered, maps, pendingPack, potentialMaps, projectDirty, saveTarget, workingBytes } from '../store/stores.js';
 import { classifyPack, packGateError } from '../lib/packapply.js';
 import { frameDefMaps, isMs41FullRead, unframeDefMaps } from '@binanalyzer/appkit';
 import { saveVerdict, verdictHeadline } from '../lib/savereport.js';
@@ -32,11 +32,36 @@ function errText(e: unknown): string {
   return e instanceof Error ? e.message : String(e);
 }
 
+async function pickTextDestination(host: PlatformHost, title: string, name: string, filters: FileFilter[]) {
+  const image = get(bin);
+  const path = await host.saveFile(title, name, filters);
+  if (path === null || get(bin) !== image) return null;
+  const protectedPaths = [get(binPath), get(saveTarget)?.path].filter((p): p is string => !!p);
+  if (protectedPaths.some(p => samePath(p, path))) {
+    actions.pushToast('error', 'Choose a different filename to keep your BIN intact.');
+    return null;
+  }
+  return { path, protectedPaths };
+}
+
 /** Project metadata needs saving independently of byte edits. */
 async function confirmDiscard(host: PlatformHost, action: 'load' | 'close-bin' | 'close'): Promise<boolean> {
   const image = get(bin);
+  if (image === null) return true;
+  if (get(projectDirty)) {
+    const destination = action === 'load' ? 'opening another file' : 'closing';
+    try {
+      const choice = await host.projectDecision(image.name + '\nSave Project before ' + destination + '?');
+      if (get(bin) !== image || choice === 'cancel') return false;
+      if (choice === 'save' && (!(await saveProjectFlow(host)) || get(projectDirty))) return false;
+      if (get(bin) !== image) return false;
+      if (!actions.isDirty()) return true;
+    } catch {
+      return false;
+    }
+  }
   const dirty = actions.isDirty();
-  if (image === null || (action === 'close' && !dirty)) return true;
+  if (action === 'close' && !dirty) return true;
   const what = action === 'load' ? 'Opening another file closes the current bin.'
     : action === 'close-bin' ? 'Close the current bin and return to an empty workspace?'
     : 'Closing the app discards the current session.';
@@ -62,7 +87,8 @@ async function confirmDiscard(host: PlatformHost, action: 'load' | 'close-bin' |
  * different one.
  */
 export async function confirmCloseFlow(host: PlatformHost): Promise<boolean> {
-  return await confirmDiscard(host, 'close');
+  const image = get(bin);
+  return await confirmDiscard(host, 'close') && get(bin) === image;
 }
 
 export async function closeBinFlow(host: PlatformHost): Promise<boolean> {
@@ -174,7 +200,7 @@ async function saveCurrentBin(
   }
 
   try {
-    await host.writeBinary(path, c.bytes);
+    await host.writeBinary(path, c.bytes, source === null ? [] : [source]);
   } catch (e) {
     return fail(path, `Save failed: ${errText(e)}`);
   }
@@ -194,7 +220,7 @@ async function saveCurrentBin(
   if (get(bin) !== image) {
     actions.pushToast(
       verdict.kind === 'corrected' ? 'info' : 'error',
-      `Saved ${basename(path)} from ${image.name}. ${verdictHeadline(verdict)} The currently loaded bin was left unchanged.`
+      `Saved ${basename(path)} from ${image.name}. ${verdictHeadline(verdict, c.changed.length)} The currently loaded bin was left unchanged.`
     );
     return true;
   }
@@ -219,7 +245,7 @@ async function saveCurrentBin(
   if (!unchanged) {
     actions.pushToast('error', `Saved ${basename(path)}, but newer edits were not saved. They remain in the editor; save again to include them.`);
   } else if (verdict.kind === 'corrected') {
-    actions.pushToast('info', `Saved ${basename(path)} — ${verdictHeadline(verdict)}`);
+    actions.pushToast('info', `Saved ${basename(path)} — ${verdictHeadline(verdict, c.changed.length)}`);
   }
   return true;
 }
@@ -230,15 +256,19 @@ async function saveCurrentBin(
  * must reach the agent as `rejected`, never as a save that happened.
  */
 export async function saveProjectFlow(host: PlatformHost): Promise<boolean> {
+  const image = get(bin);
   const snap = actions.projectSnapshot();
   if (!snap.ok) {
     actions.pushToast('error', snap.error);
     return false;
   }
-  const path = await host.saveFile('Save project', `${stemOf(snap.value.bin.name)}.binproj.json`, PROJECT_FILTERS);
-  if (path === null) return false;
+  const destination = await pickTextDestination(host, 'Save project', `${stemOf(snap.value.bin.name)}.binproj.json`, PROJECT_FILTERS);
+  if (destination === null) return false;
+  const { path, protectedPaths } = destination;
   try {
-    await host.writeText(path, serializeProject(snap.value));
+    await host.writeText(path, serializeProject(snap.value), protectedPaths);
+    if (get(bin) !== image) return false;
+    actions.markProjectSaved(snap.value);
     actions.pushToast('info', `Project saved to ${basename(path)}`);
     if (actions.isDirty()) {
       // A project binds to a FILE (spec §7). If the bytes on screen are not that
@@ -409,10 +439,11 @@ export async function exportFlow(host: PlatformHost, kind: ExportKind): Promise<
     return;
   }
   const meta = EXPORT_META[kind];
-  const path = await host.saveFile(meta.title, `${stem}.${meta.ext}`, [{ name: meta.filter, extensions: [meta.ext] }]);
-  if (path === null) return;
+  const destination = await pickTextDestination(host, meta.title, `${stem}.${meta.ext}`, [{ name: meta.filter, extensions: [meta.ext] }]);
+  if (destination === null) return;
+  const { path, protectedPaths } = destination;
   try {
-    await host.writeText(path, result.value);
+    await host.writeText(path, result.value, protectedPaths);
     actions.pushToast('info', `Exported ${source.length} maps to ${basename(path)}`);
   } catch (e) {
     actions.pushToast('error', `Export failed: ${errText(e)}`);
@@ -465,8 +496,10 @@ export async function importDef(host: PlatformHost, xml: string, romId: string |
           `Choose No to import addresses as-is (correct for 24 KB CAL dumps).`,
         'MS41 full read detected'
       );
-      framePromptAnswered.set(true); // answered (yes or no) — not re-asked until a new bin loads
+      if (get(bin) !== image) return;
+      framePromptAnswered.set(true);
     } catch (e) {
+      if (get(bin) !== image) return;
       actions.pushToast('error', `Confirm failed: ${errText(e)} — importing addresses as-is`);
     }
     if (yes) {
@@ -539,10 +572,11 @@ export async function exportPackFlow(host: PlatformHost): Promise<boolean> {
     title: `${stemOf(image.name)} pack`,
     tables,
   };
-  const path = await host.saveFile('Export map pack', `${stemOf(image.name)}.binpack.json`, PACK_FILTERS);
-  if (path === null) return false;
+  const destination = await pickTextDestination(host, 'Export map pack', `${stemOf(image.name)}.binpack.json`, PACK_FILTERS);
+  if (destination === null) return false;
+  const { path, protectedPaths } = destination;
   try {
-    await host.writeText(path, serializePack(pack));
+    await host.writeText(path, serializePack(pack), protectedPaths);
     actions.pushToast('info', `Exported ${tables.length} table(s) to ${basename(path)}`);
     return true;
   } catch (e) {
@@ -557,8 +591,7 @@ export async function exportPackFlow(host: PlatformHost): Promise<boolean> {
  */
 export async function openPackFlow(host: PlatformHost): Promise<void> {
   const image = get(bin);
-  const working = get(workingBytes);
-  if (image === null || working === null) {
+  if (image === null) {
     actions.pushToast('error', 'Open a bin first.');
     return;
   }
@@ -572,6 +605,8 @@ export async function openPackFlow(host: PlatformHost): Promise<void> {
     actions.pushToast('error', `Could not read the pack: ${errText(e)}`);
     return;
   }
+  const working = get(workingBytes);
+  if (get(bin) !== image || working === null) return;
   const parsed = parsePack(text);
   if (!parsed.ok) {
     actions.pushToast('error', `That is not a valid map pack: ${parsed.error}`);

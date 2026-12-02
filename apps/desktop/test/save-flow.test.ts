@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createBinImage, sha256Hex } from '@binanalyzer/core';
 import { serializeProject } from '@binanalyzer/formats';
 import { ms41TuneImage } from './ms41-image.js';
-import { FakeHost } from './flows.test.js';
+import { FakeHost } from './fake-host.js';
 import * as a from '../src/store/actions.js';
 import { bin, editJournal, lastSave, saveTarget, toasts, workingBytes } from '../src/store/stores.js';
-import { loadBinFromPath, openProjectFlow, saveBinFlow } from '../src/platform/flows.js';
+import { loadBinFromPath, openProjectFlow, saveBinFlow, saveProjectFlow } from '../src/platform/flows.js';
 
 const SRC = 'C:\\bins\\tune.bin';
 const OUT = 'C:\\bins\\tuned.bin';
@@ -27,6 +27,18 @@ beforeEach(() => a.resetStores());
 afterEach(() => vi.restoreAllMocks());
 
 describe('saveBinFlow — the happy path', () => {
+  it('passes the source and saved BIN to the applicable native write guards', async () => {
+    const host = new FakeHost();
+    await opened(host);
+    const binary = vi.spyOn(host, 'writeBinary');
+    const text = vi.spyOn(host, 'writeText');
+    host.saveAnswers = [OUT, 'project.json'];
+    expect(await saveBinFlow(host, { promptAlways: true })).toBe(true);
+    expect(binary.mock.calls[0]?.slice(2)).toEqual([[SRC]]);
+    expect(await saveProjectFlow(host)).toBe(true);
+    expect(text.mock.calls[0]?.slice(2)).toEqual([[SRC, OUT]]);
+  });
+
   it('writes the corrected bytes, records a verified target, and lands the correction in the buffer', async () => {
     const host = new FakeHost();
     await opened(host);

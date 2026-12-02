@@ -1,19 +1,14 @@
 <!-- apps/desktop/src/views/CurveView.svelte -->
 <script lang="ts">
-  import { editJournal, maps, potentialMaps, selection, showOriginal, workingBytes } from '../store/stores.js';
+  import { editJournal, selectedMap, showOriginal, workingBytes } from '../store/stores.js';
   import { curveSeries } from '../lib/curvedata.js';
   import { bytesForDisplay } from '../lib/diffcells.js';
   import { formatPhysical } from '@binanalyzer/core';
-  import type { MapDef } from '@binanalyzer/core';
   import * as actions from '../store/actions.js';
   import { entryAxisFromCurve } from '../lib/axislib.js';
   import MapView from './MapView.svelte';
 
-  const map = $derived.by((): MapDef | undefined => {
-    const sel = $selection;
-    if (!sel || sel.mapId === undefined) return undefined;
-    return [...$maps, ...$potentialMaps].find((x) => x.id === sel.mapId);
-  });
+  const map = $derived($selectedMap);
   const series = $derived.by(() => {
     const wb = $workingBytes;
     const original = $showOriginal;
@@ -27,12 +22,13 @@
   const H = 260;
   const PAD = 36;
 
+  const xMin = $derived(series?.x.length ? Math.min(...series.x) : 0);
+  const xMax = $derived(series?.x.length ? Math.max(...series.x) : 0);
+
   /** Pixel-space points for the polyline + markers. */
   const points = $derived.by((): { sx: number; sy: number }[] => {
     const s = series;
     if (!s || s.y.length === 0) return [];
-    const xMin = Math.min(...s.x);
-    const xMax = Math.max(...s.x);
     const yMin = Math.min(...s.y);
     const yMax = Math.max(...s.y);
     const sx = (v: number): number => PAD + ((v - xMin) / Math.max(1e-9, xMax - xMin)) * (W - 2 * PAD);
@@ -75,8 +71,8 @@
       {#each points as p, i (i)}
         <circle cx={p.sx} cy={p.sy} r="2.5" fill="var(--accent)" />
       {/each}
-      <text x={PAD} y={H - 8} class="tick">{fmtX(series.x[0]!)}</text>
-      <text x={W - PAD} y={H - 8} class="tick" text-anchor="end">{fmtX(series.x[series.y.length - 1]!)}</text>
+      <text x={PAD} y={H - 8} class="tick">{fmtX(xMin)}</text>
+      <text x={W - PAD} y={H - 8} class="tick" text-anchor="end">{fmtX(xMax)}</text>
       <text x={6} y={PAD} class="tick">{fmtY(Math.max(...series.y), map.scaling.digits)}</text>
       <text x={6} y={H - PAD} class="tick">{fmtY(Math.min(...series.y), map.scaling.digits)}</text>
     </svg>

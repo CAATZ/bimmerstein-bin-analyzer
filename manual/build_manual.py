@@ -1,5 +1,6 @@
 """Build the printable manual. Requires reportlab; run from any directory."""
 from html import escape
+import json
 from pathlib import Path
 import re
 
@@ -15,6 +16,7 @@ from reportlab.platypus import (
 
 ROOT = Path(__file__).resolve().parent
 OUTPUT = ROOT / 'BimmerStein-Bin-Analyzer-User-Manual.pdf'
+VERSION = json.loads((ROOT.parent / 'apps/desktop/package.json').read_text(encoding='utf-8'))['version']
 BLUE = colors.HexColor('#1764a5')
 INK = colors.HexColor('#243449')
 WIDTH = A4[0] - 88
@@ -133,13 +135,13 @@ def build():
         canvas.line(44, 38, A4[0] - 44, 38)
         canvas.setFillColor(colors.HexColor('#596a7a'))
         canvas.setFont('Helvetica', 8)
-        canvas.drawString(44, 25, 'BimmerStein Bin Analyzer | User Manual | 0.2.19')
+        canvas.drawString(44, 25, f'BimmerStein Bin Analyzer | User Manual | {VERSION}')
         canvas.drawRightString(A4[0] - 44, 25, str(doc.page))
         canvas.restoreState()
 
     doc = SimpleDocTemplate(str(OUTPUT), pagesize=A4, rightMargin=44, leftMargin=44,
                             topMargin=38, bottomMargin=52, title='BimmerStein Bin Analyzer User Manual',
-                            author='Cristian Ayon', subject='Version 0.2.19 - Windows x64')
+                            author='Cristian Ayon', subject=f'Version {VERSION} - Windows x64')
     doc.build(story, onFirstPage=page_chrome, onLaterPages=page_chrome)
     print(OUTPUT)
 

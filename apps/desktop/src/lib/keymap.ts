@@ -42,6 +42,7 @@ export function resolveKey(k: KeyInput): UiAction | undefined {
     if (k.key === 'ArrowLeft') return 'origin-left';
     if (k.key === 'ArrowRight') return 'origin-right';
     if (k.key === 'b' || k.key === 'B') return 'optimize-range';
+    if (!k.shift && k.key.toLowerCase() === 'y') return 'redo';
     if (k.key === 'z' || k.key === 'Z') return k.shift ? 'redo' : 'undo';
     return undefined;
   }

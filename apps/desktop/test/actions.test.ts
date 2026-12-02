@@ -84,6 +84,14 @@ describe('selection + selectMap', () => {
 });
 
 describe('promoteMap', () => {
+  it('keeps a confirmed candidate out of subsequent scans', () => {
+    const result = { regions: [], potentialMaps: [potential('same', 4), potential('other', 16)] };
+    a.applyScanResult(result);
+    a.promoteMap('same');
+    a.applyScanResult(result);
+    expect(get(potentialMaps).map(m => m.id)).toEqual(['other']);
+    expect(a.promoteMap('same')).toBe(false);
+  });
   it('moves the map to confirmed, strips confidence, sets provenance manual', () => {
     potentialMaps.set([potential('auto-1', 0x10), potential('auto-2', 0x40)]);
     expect(a.promoteMap('auto-2')).toBe(true);
@@ -112,6 +120,28 @@ describe('promoteMap', () => {
 });
 
 describe('addMapFromSelection / confirmSelection (K)', () => {
+  it('can define maps alongside IDs saved by a previous app session', () => {
+    const { confidence, ...base } = potential('unused', 16);
+    const saved = Array.from({ length: 32 }, (_, i) => ({
+      ...base, id: `manual-0x10-${i + 1}`, provenance: 'manual' as const,
+    }));
+    maps.set(saved);
+    a.setSelection(16, 32, 4);
+    expect(a.addMapFromSelection().ok).toBe(true);
+    expect(new Set(get(maps).map(m => m.id)).size).toBe(33);
+  });
+  it('can reopen and edit both definitions from an older project with repeated IDs', () => {
+    const first = { ...potential('old-id', 16), provenance: 'manual' as const };
+    const { confidence, ...confirmed } = first;
+    const image = testBin();
+    a.applyProject(image, {
+      schemaVersion: 3, bin: image, maps: [confirmed, { ...confirmed, name: 'Second', address: 32 }],
+      potentialMaps: [potential('old-id', 16)], valueDefaults: confirmed.format,
+    });
+    expect(get(maps).map(m => m.name)).toEqual([confirmed.name, 'Second']);
+    expect(new Set(get(maps).map(m => m.id)).size).toBe(2);
+    expect(get(potentialMaps)).toHaveLength(0);
+  });
   it('creates a manual map from the snapped selection', () => {
     a.setSelection(0x10, 0x10 + 24, 8);
     const r = a.addMapFromSelection();

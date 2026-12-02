@@ -38,7 +38,7 @@ mod tests {
         std::fs::create_dir_all(&resources).unwrap();
         for (target, file) in [
             ("manual", "BimmerStein-Bin-Analyzer-User-Manual.pdf"),
-            ("license", "LICENSE"),
+            ("license", "LICENSE.txt"),
         ] {
             let path = resources.join(file);
             std::fs::write(&path, b"test resource").unwrap();
@@ -58,7 +58,7 @@ pub fn help_target(resources: &Path, target: &str) -> Result<String, String> {
         "repository" => return Ok("https://github.com/CAATZ/bimmerstein-bin-analyzer".into()),
         "issues" => return Ok("https://github.com/CAATZ/bimmerstein-bin-analyzer/issues".into()),
         "manual" => "BimmerStein-Bin-Analyzer-User-Manual.pdf",
-        "license" => "LICENSE",
+        "license" => "LICENSE.txt",
         _ => return Err("Unknown help destination".into()),
     };
     let path = resources.join(file);

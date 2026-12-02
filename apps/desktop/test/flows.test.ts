@@ -8,73 +8,12 @@ import { exportRomRaiderXml, importRomRaiderXml, serializeProject } from '@binan
 import { ms41TuneImage } from './ms41-image.js';
 import * as a from '../src/store/actions.js';
 import { addressFrame, bin, binPath, checksumReport, editJournal, framePromptAnswered, maps, potentialMaps, toasts, workingBytes } from '../src/store/stores.js';
-import { basename, dirname, joinPath, stemOf, type PlatformHost } from '../src/platform/host.js';
+import { basename, dirname, joinPath, stemOf } from '../src/platform/host.js';
 import {
   exportFlow, importDef, loadBinFromPath, openBinFlow, openProjectFlow, saveProjectFlow,
 } from '../src/platform/flows.js';
 
-/** In-memory host: scripted dialog answers + a fake filesystem. */
-export class FakeHost implements PlatformHost {
-  files = new Map<string, Uint8Array | string>();
-  openAnswers: Array<string | null> = [];
-  saveAnswers: Array<string | null> = [];
-  confirmAnswers: boolean[] = [];
-  confirmMessages: string[] = [];
-  existsError: Error | null = null;
-  writeBinaryError: Error | null = null;
-
-  async openFile(): Promise<string | null> {
-    return this.openAnswers.shift() ?? null;
-  }
-  async saveFile(): Promise<string | null> {
-    return this.saveAnswers.shift() ?? null;
-  }
-  async readBinary(path: string): Promise<Uint8Array> {
-    const f = this.files.get(path);
-    if (!(f instanceof Uint8Array)) throw new Error(`no binary at ${path}`);
-    return f;
-  }
-  async readText(path: string): Promise<string> {
-    const f = this.files.get(path);
-    if (typeof f !== 'string') throw new Error(`no text at ${path}`);
-    return f;
-  }
-  async writeText(path: string, contents: string): Promise<void> {
-    this.files.set(path, contents);
-  }
-  async writeBinary(path: string, bytes: Uint8Array): Promise<void> {
-    if (this.writeBinaryError) throw this.writeBinaryError;
-    // Copy: the flow hands us its buffer, and a real filesystem does not alias it.
-    this.files.set(path, Uint8Array.from(bytes));
-  }
-  async exists(path: string): Promise<boolean> {
-    if (this.existsError) throw this.existsError;
-    return this.files.has(path);
-  }
-  async readDir(path: string): Promise<string[]> {
-    const prefix = path.endsWith('/') ? path : `${path}/`;
-    return [...this.files.keys()].filter(
-      (k) => k.startsWith(prefix) && !k.slice(prefix.length).includes('/')
-    );
-  }
-  async mkdirp(): Promise<void> {
-    /* The fake filesystem is a flat map; directories are implied by keys. */
-  }
-  async readTextIfExists(path: string): Promise<string | null> {
-    const f = this.files.get(path);
-    return typeof f === 'string' ? f : null;
-  }
-  async confirm(message: string): Promise<boolean> {
-    this.confirmMessages.push(message);
-    return this.confirmAnswers.shift() ?? false;
-  }
-  async onFileDrop(): Promise<() => void> {
-    return () => {};
-  }
-  async onCloseRequested(): Promise<() => void> {
-    return () => {};
-  }
-}
+import { FakeHost } from './fake-host.js';
 
 const BYTES = Uint8Array.from({ length: 64 }, (_, i) => i);
 
@@ -88,6 +27,15 @@ function confirmedMap(id: string, address: number): MapDef {
 }
 
 beforeEach(() => a.resetStores());
+
+it('cannot save project text over the open BIN', async () => {
+  const host = new FakeHost();
+  host.files.set('/dump.bin', BYTES);
+  await loadBinFromPath(host, '/dump.bin');
+  host.saveAnswers = ['/dump.bin'];
+  expect(await saveProjectFlow(host)).toBe(false);
+  expect(host.files.get('/dump.bin')).toEqual(BYTES);
+});
 
 describe('path helpers', () => {
   it.each(['/', 'C:\\', 'C:/'])('keeps the filesystem root %s when locating a sibling bin', (root) => {
@@ -483,6 +431,17 @@ const MINI_DEF = `<roms>
 </roms>`;
 
 describe('importDef on a full read (2026-07-14 def-frame spec)', () => {
+  it('does not apply a frame answer or maps to a replacement bin', async () => {
+    const host = new FakeHost();
+    a.setBin(createBinImage(new Uint8Array(0x18000), 'first.bin'));
+    host.confirmAnswers = [true];
+    const importing = importDef(host, MINI_DEF, undefined);
+    a.setBin(createBinImage(new Uint8Array(0x18000), 'other.bin'));
+    await importing;
+    expect(get(addressFrame)).toBe('none');
+    expect(get(framePromptAnswered)).toBe(false);
+    expect(get(maps)).toEqual([]);
+  });
   it('confirm-yes maps addresses through fo(): 0x670→0x14670, axes 0x660→0x14660 / 0x5F3→0x145F3', async () => {
     const host = new FakeHost();
     a.setBin(createBinImage(new Uint8Array(0x18000), 'full.bin'));

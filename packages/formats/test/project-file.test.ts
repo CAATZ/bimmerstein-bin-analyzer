@@ -47,6 +47,12 @@ function sampleProject(): Project {
 }
 
 describe('serializeProject / parseProject', () => {
+  it.each([{ detector: 'unknown' }, { confidence: 'high' }, { category: 42 }])(
+    'rejects invalid map metadata %o before opening the project', fields => {
+      const project = sampleProject();
+      expect(parseProject(JSON.stringify({ ...project, potentialMaps: [{ ...autoMap(), ...fields }] })).ok).toBe(false);
+    }
+  );
   it('rejects invalid float flags in every value-format position', () => {
     for (const format of [
       { width: 2, signed: false, endianness: 'little', float: true },

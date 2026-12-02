@@ -200,8 +200,8 @@
     bind:this={scroller}
     bind:clientWidth={viewportW}
     bind:clientHeight={viewportH}
-    onscroll={() => {
-      scrollTop = scroller.scrollTop;
+    onscroll={(event) => {
+      scrollTop = event.currentTarget.scrollTop;
     }}
     onmousedown={onMouseDown}
     onmousemove={onMouseMove}

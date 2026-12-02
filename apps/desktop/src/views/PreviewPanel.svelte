@@ -1,6 +1,6 @@
 <!-- apps/desktop/src/views/PreviewPanel.svelte -->
 <script lang="ts">
-  import { maps, potentialMaps, selection, transposeMaps, viewParams, workingBytes } from '../store/stores.js';
+  import { selectedMap, selection, transposeMaps, viewParams, workingBytes } from '../store/stores.js';
   import { surfaceFromMap, gridFromSelection, type SurfaceGrid } from '../lib/griddata.js';
   import { SurfaceRenderer } from './surface.js';
   import { DEFAULT_WORKSPACE, setWorkspace, workspace } from '../store/workspace.js';
@@ -32,10 +32,7 @@
     const wb = $workingBytes;
     const sel = $selection;
     if (!wb || !sel) return null;
-    if (sel.mapId !== undefined) {
-      const m = [...$maps, ...$potentialMaps].find((x) => x.id === sel.mapId);
-      if (m) return surfaceFromMap(wb, m, $transposeMaps);
-    }
+    if ($selectedMap) return surfaceFromMap(wb, $selectedMap, $transposeMaps);
     return gridFromSelection(wb, sel.start, sel.end, sel.cols ?? $viewParams.columns, $viewParams.format);
   });
 
@@ -90,6 +87,11 @@
   .right .preview-splitter { cursor: col-resize; }
   .preview-splitter:hover, .preview-splitter:focus-visible { background: var(--accent); }
   @media (max-height: 700px) { .preview-panel:not(.right) { min-height: min(160px, 35%); max-height: 35%; } }
+  @container (max-height: 340px) {
+    .preview-panel:not(.right) { height: auto !important; min-height: 0; max-height: none; }
+    .preview-panel:not(.right) .preview, .preview-panel:not(.right) .preview-splitter { display: none; }
+    .preview-panel:not(.right) header { padding-block: 3px; }
+  }
   canvas {
     width: 100%;
     height: 100%;

@@ -2,9 +2,10 @@ import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
 import { COPILOT_TOOLS, HEADLESS_TOOLS } from './tools/index.js';
 import { err, type Deps } from './result.js';
+import packageInfo from '../package.json' with { type: 'json' };
 
 export const SERVER_NAME = 'bimmerstein-bin-analyzer';
-export const SERVER_VERSION = '0.2.18';
+export const SERVER_VERSION = packageInfo.version;
 
 /**
  * Sent once, in the initialize response — the right place for the

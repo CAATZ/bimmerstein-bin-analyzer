@@ -49,6 +49,13 @@ describe('saveTarget', () => {
 });
 
 describe('isDirty', () => {
+  it('treats reverting a saved edit as an unsaved change', () => {
+    a.setBin(image());
+    a.editCell(byteMap, 0, 0, 9);
+    a.setSaveTarget({ path: 'out.bin', name: 'out.bin', sha256: sha256Hex(get(workingBytes)!), size: 64 });
+    a.revertAll();
+    expect(a.isDirty()).toBe(true);
+  });
   it('is false with no bin and with an untouched bin', () => {
     expect(a.isDirty()).toBe(false);
     a.setBin(image());

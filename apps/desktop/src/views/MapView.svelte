@@ -3,23 +3,26 @@
   import { formatPhysical, toPhysical } from '@binanalyzer/core';
   import { setWorkspace, workspace } from '../store/workspace.js';
   import { heatColor } from '../lib/presentation.js';
-  import type { MapDef } from '@binanalyzer/core';
-  import { cellRange, editJournal, maps, potentialMaps, selection, showOriginal, transposeMaps, workingBytes } from '../store/stores.js';
+  import type { AxisDef, MapDef } from '@binanalyzer/core';
+  import { cellRange, editJournal, maps, potentialMaps, selectedMap, showOriginal, transposeMaps, workingBytes } from '../store/stores.js';
   import { axisLabels, gridFromMap, sourceAxis, sourceCell } from '../lib/griddata.js';
   import { bytesForDisplay, isCellChanged, isUnchangedEdit } from '../lib/diffcells.js';
   import { axisByteOffset, axisEditability, mapsSharingAxis } from '../lib/axisedit.js';
   import * as actions from '../store/actions.js';
 
-  const map = $derived.by((): MapDef | undefined => {
-    const sel = $selection;
-    if (sel?.mapId === undefined) return undefined;
-    return [...$maps, ...$potentialMaps].find((m) => m.id === sel.mapId);
-  });
+  const map = $derived($selectedMap);
   const transposed = $derived($transposeMaps && map !== undefined && map.rows > 1 && map.cols > 1);
   const xSlot = $derived(sourceAxis('x', transposed, map?.orientation));
   const ySlot = $derived(sourceAxis('y', transposed, map?.orientation));
   const xAxis = $derived(xSlot === 'x' ? map?.xAxis : map?.yAxis);
   const yAxis = $derived(ySlot === 'y' ? map?.yAxis : map?.xAxis);
+
+  function axisHeading(axis: AxisDef | undefined) {
+    if (!axis) return '';
+    const units = axis.scaling?.rawExpression ? 'raw' : axis.scaling?.units;
+    return [axis.name, units && '(' + units + ')'].filter(Boolean).join(' ');
+  }
+  const corner = $derived([axisHeading(yAxis), axisHeading(xAxis)].join(' \\ '));
 
   // I2 (final whole-branch review): ONE decision — $showOriginal — drives
   // every byte-derived thing F11 shows. The grid AND both axis label lists
@@ -99,11 +102,18 @@
   // global `+`/`-` handlers need to read it too, to bound a step to the cells
   // the user actually picked instead of the whole map. Double-click still
   // opens the in-cell editor (below), independent of the range.
+  let focusRow = $state(0);
+  let focusCol = $state(0);
+  let table = $state<HTMLTableElement>();
+  let editError = $state('');
   let shownMapId: string | undefined = $state(undefined);
   $effect(() => {
     // Clear the range whenever the shown map changes.
     if (map?.id !== shownMapId) {
       shownMapId = map?.id;
+      focusRow = focusCol = 0;
+      editing = axisEditing = null;
+      editError = '';
       actions.clearCellRange();
       // A shared-axis notice named for the previous map must not survive onto
       // this one — it's the tuner's safety affordance, so a stale name is
@@ -130,6 +140,33 @@
   function displayedCellOffset(m: MapDef, r: number, c: number): number {
     const cell = sourceCell(r, c, transposed);
     return actions.cellOffset(m, cell.row, cell.col);
+  }
+
+  function gridKey(event: KeyboardEvent) {
+    if (!grid || !(event.target instanceof HTMLTableCellElement)) return;
+    const r = (event.target.parentElement as HTMLTableRowElement).rowIndex - 1;
+    const c = event.target.cellIndex - 1;
+    if (event.key === 'Enter' || event.key === 'F2') {
+      event.preventDefault();
+      if (r < 0) beginAxisEdit(xSlot, c);
+      else if (c < 0) beginAxisEdit(ySlot, r);
+      else beginEdit(r, c);
+      return;
+    }
+    if (event.ctrlKey || event.altKey || event.metaKey) return;
+    let row = r, col = c;
+    switch (event.key) {
+      case 'ArrowUp': row--; break;
+      case 'ArrowDown': row++; break;
+      case 'ArrowLeft': col--; break;
+      case 'ArrowRight': col++; break;
+      default: return;
+    }
+    event.preventDefault();
+    row = Math.max(c < 0 ? 0 : -1, Math.min(grid.rows - 1, row));
+    col = Math.max(r < 0 ? 0 : -1, Math.min(grid.cols - 1, col));
+    table?.rows[row + 1]?.cells[col + 1]?.focus();
+    if (row >= 0 && col >= 0) clickCell(row, col, event.shiftKey);
   }
 
   /** Plain click sets a 1×1 range; shift-click extends it from the existing anchor. */
@@ -180,33 +217,33 @@
   function beginEdit(r: number, c: number): void {
     const g = grid;
     const m = map;
-    if (!g || !m) return;
+    if ($showOriginal || !g || !m) return;
     const seed = formatPhysical(g.values[r]![c]!, m.scaling);
+    editError = '';
+    axisEditing = null;
     editing = { r, c, seed, text: seed };
   }
 
   function commitEdit(): void {
     const e = editing;
     const m = map;
+    if ($showOriginal || e === null || m === undefined) return;
+    if (!isUnchangedEdit(e.seed, e.text)) {
+      const typed = Number(e.text);
+      if (!e.text.trim() || !Number.isFinite(typed)) {
+        editError = 'Enter a number.';
+        return;
+      }
+      const cell = sourceCell(e.r, e.c, transposed);
+      const res = actions.editCell(m, cell.row, cell.col, typed);
+      if (!res.ok) { editError = res.reason; return; }
+      if (res.clamped) actions.pushToast('info', 'Clamped to the format limit.');
+    }
     editing = null;
-    if (e === null || m === undefined) return;
-    if (isUnchangedEdit(e.seed, e.text)) return; // C1: no-op edit — never rewrites the byte
-    if (e.text.trim() === '') {
-      actions.pushToast('error', `"${e.text}" is not a number.`); // M9: Number('') is 0, not NaN
-      return;
-    }
-    const typed = Number(e.text);
-    if (!Number.isFinite(typed)) {
-      actions.pushToast('error', `"${e.text}" is not a number.`);
-      return;
-    }
-    const cell = sourceCell(e.r, e.c, transposed);
-    const res = actions.editCell(m, cell.row, cell.col, typed);
-    if (!res.ok) actions.pushToast('error', res.reason);
-    else if (res.clamped) actions.pushToast('info', 'Clamped to the format limit.');
+    editError = '';
   }
 
-  // Axis breakpoint editing (Task 9) — same editing shape as a cell, keyed on
+  // Axis breakpoint  // Axis breakpoint editing (Task 9) — same editing shape as a cell, keyed on
   // which axis and its index instead of a row/col. `axisEditability` gates
   // 'literal'/'index' axes and referenced axes with no format; those show
   // their `reason` on attempt rather than opening an editor.
@@ -218,9 +255,20 @@
   let sharedNames = $state<string[]>([]);
   const sharedNotified = new Set<string>();
 
+  $effect(() => {
+    if ($showOriginal) {
+      editing = axisEditing = null;
+      editError = '';
+    }
+  });
+  $effect(() => {
+    if (grid && (focusRow >= grid.rows || focusCol >= grid.cols)) focusRow = focusCol = 0;
+  });
+
   function beginAxisEdit(which: 'x' | 'y', index: number): void {
     const m = map;
     if (m === undefined) return;
+    if ($showOriginal) return;
     const axis = which === 'x' ? m.xAxis : m.yAxis;
     const can = axisEditability(axis);
     if (!can.editable) {
@@ -235,30 +283,40 @@
       sharedNames = [];
     }
     const seed = (which === xSlot ? xLabels[index] : yLabels[index]) ?? String(index);
+    editError = '';
+    editing = null;
     axisEditing = { which, index, seed, text: seed };
   }
 
   function commitAxisEdit(): void {
     const e = axisEditing;
     const m = map;
+    if ($showOriginal || e === null || m === undefined) return;
+    if (!isUnchangedEdit(e.seed, e.text)) {
+      const typed = Number(e.text);
+      if (!e.text.trim() || !Number.isFinite(typed)) { editError = 'Enter a number.'; return; }
+      const res = actions.editAxisValue(m, e.which, e.index, typed);
+      if (!res.ok) { editError = res.reason; return; }
+      if (res.clamped) actions.pushToast('info', 'Clamped to the format limit.');
+    }
     axisEditing = null;
-    if (e === null || m === undefined) return;
-    if (isUnchangedEdit(e.seed, e.text)) return; // C1: no-op edit — never rewrites the byte
-    if (e.text.trim() === '') {
-      actions.pushToast('error', `"${e.text}" is not a number.`); // M9: Number('') is 0, not NaN
-      return;
-    }
-    const typed = Number(e.text);
-    if (!Number.isFinite(typed)) {
-      actions.pushToast('error', `"${e.text}" is not a number.`);
-      return;
-    }
-    const res = actions.editAxisValue(m, e.which, e.index, typed);
-    if (!res.ok) actions.pushToast('error', res.reason);
-    else if (res.clamped) actions.pushToast('info', 'Clamped to the format limit.');
+    editError = '';
   }
 
-  /** "Revert selection" undoes only the bytes under the current range. No
+  function editorKey(event: KeyboardEvent, commit: () => void) {
+    const input = event.currentTarget as HTMLInputElement;
+    if (event.key === 'Escape') {
+      editing = axisEditing = null;
+      editError = '';
+    } else if (event.key === 'Enter') {
+      commit();
+      if (editError) { input.select(); return; }
+    } else return;
+    event.preventDefault();
+    input.closest<HTMLElement>('td, th')?.focus();
+  }
+
+  /** "Revert selection"  /** "Revert selection" undoes only the bytes under the current range. No
    *  usable range means no target (I1) — nothing is reverted, matching what
    *  a '+'/'-' keypress does with nothing selected; the button stays enabled
    *  whenever the journal is non-empty (it doesn't know about the range), so
@@ -283,67 +341,67 @@
 {#if map === undefined || grid === null}
   <div class="empty">Select a map (sidebar click, F, or K on a selection) to open the spreadsheet view.</div>
 {:else}
-  <div class="mapview">
-    <header>
-      <div class="map-heading"><strong>{map.name}</strong>
-      <span class="meta">
-        0x{map.address.toString(16).toUpperCase()} · {grid.rows}×{grid.cols} ·
-        {map.format.width * 8}-bit {map.format.signed ? 'signed' : 'unsigned'} ·
-        {map.scaling.units === '' ? 'raw' : map.scaling.units}
-      </span>
-      </div>
-      {#if $showOriginal}
-        <span class="origbadge">showing ORIGINAL values (F11)</span>
-      {/if}
-      {#if sharedNames.length > 0}
-        <span class="origbadge">axis shared with {sharedNames.length} other map(s): {sharedNames.join(', ')}</span>
-      {/if}
-      <button disabled={$editJournal.size === 0} onclick={revertSelection}>Revert selection</button>
-      <button disabled={$editJournal.size === 0} onclick={() => actions.revertAll()}>Revert all changes</button>
-    </header>
-    <div class="table-tools">
-      <label>Text size <select aria-label="Table text size" value={$workspace.tableFontSize}
-        onchange={(e) => setWorkspace({ tableFontSize: Number(e.currentTarget.value) })}>
-        {#each [11, 12, 13, 14, 16, 18] as size}<option value={size}>{size}px</option>{/each}
-      </select></label>
-      <label><input type="checkbox" checked={$workspace.heatmap} onchange={(e) => setWorkspace({ heatmap: e.currentTarget.checked })} /> Heatmap</label>
-      {#if $workspace.heatmap}
-        <span class="heat-legend" title="Colors follow the displayed physical values">
-          {Number.isFinite(physicalRange.min) ? physicalRange.min.toLocaleString(undefined, { maximumFractionDigits: 3 }) : '—'}
-          <span class="heat-ramp"></span>
-          {Number.isFinite(physicalRange.max) ? physicalRange.max.toLocaleString(undefined, { maximumFractionDigits: 3 }) : '—'} {map.scaling.rawExpression !== undefined ? 'raw' : map.scaling.units}
+  <div class="mapview" style:--table-font={`${$workspace.tableFontSize}px`}>
+    <div class="map-controls">
+      <header>
+        <div class="map-heading"><strong>{map.name}</strong>
+        <span class="meta">
+          0x{map.address.toString(16).toUpperCase()} · {grid.rows}×{grid.cols} ·
+          {map.format.width * 8}-bit {map.format.signed ? 'signed' : 'unsigned'} ·
+          {map.scaling.units === '' ? 'raw' : map.scaling.units}
         </span>
-      {/if}
-      <span class="edit-key" title="Amber marks bytes changed from the opened file">Edited</span>
-    </div>
-    <div class="cell" title={selectedInfoText}>{selectedInfoText || 'Click to select · Shift-click for a range · Double-click to edit'}</div>
-    {#if map.scaling.rawExpression !== undefined}
-      <div class="banner">
-        Non-affine scaling "{map.scaling.rawExpression}" — showing RAW values (spec §3: never silently mis-scale).
+        </div>
+        {#if $showOriginal}
+          <button class="origbadge" title="Return to working values (F11)" onclick={() => showOriginal.set(false)}>Original values · Return to working</button>
+        {/if}
+        {#if sharedNames.length > 0}
+          <span class="origbadge">axis shared with {sharedNames.length} other map(s): {sharedNames.join(', ')}</span>
+        {/if}
+        <button disabled={$showOriginal || $editJournal.size === 0} onclick={revertSelection}>Revert selection</button>
+        <button disabled={$showOriginal || $editJournal.size === 0} onclick={() => actions.revertAll()}>Revert all changes</button>
+      </header>
+      <div class="table-tools">
+        <label>Text size <select aria-label="Table text size" value={$workspace.tableFontSize}
+          onchange={(e) => setWorkspace({ tableFontSize: Number(e.currentTarget.value) })}>
+          {#each [11, 12, 13, 14, 16, 18] as size}<option value={size}>{size}px</option>{/each}
+        </select></label>
+        <label><input type="checkbox" checked={$workspace.heatmap} onchange={(e) => setWorkspace({ heatmap: e.currentTarget.checked })} /> Heatmap</label>
+        {#if $workspace.heatmap}
+          <span class="heat-legend" title="Colors follow the displayed physical values">
+            {Number.isFinite(physicalRange.min) ? physicalRange.min.toLocaleString(undefined, { maximumFractionDigits: 3 }) : '—'}
+            <span class="heat-ramp"></span>
+            {Number.isFinite(physicalRange.max) ? physicalRange.max.toLocaleString(undefined, { maximumFractionDigits: 3 }) : '—'} {map.scaling.rawExpression !== undefined ? 'raw' : map.scaling.units}
+          </span>
+        {/if}
+        <span class="edit-key" title="Amber marks bytes changed from the opened file">Edited</span>
       </div>
-    {/if}
+      {#if editError}<div class="entry-error" id="cell-edit-error" role="alert">{editError}</div>{/if}
+      <div class="cell" title={selectedInfoText}>{selectedInfoText || 'Click to select · Shift-click for a range · Double-click to edit'}</div>
+      {#if map.scaling.rawExpression !== undefined}
+        <div class="banner">
+          Showing raw values. The conversion "{map.scaling.rawExpression}" is unsupported.
+        </div>
+      {/if}
+    </div>
     <div class="gridscroll" role="region" aria-label="Table values" onpointerleave={() => (hovered = null)}>
-      <table style:font-size="{$workspace.tableFontSize}px">
+      <table bind:this={table} role="grid" aria-label={map.name} aria-readonly={$showOriginal} onkeydown={gridKey} style:font-size="{$workspace.tableFontSize}px">
         <thead>
           <tr>
-            <th class="corner" title={`${yAxis?.name ?? ''} \\ ${xAxis?.name ?? ''}`}>
-              <span>{yAxis?.name ?? ''} \ {xAxis?.name ?? ''}</span>
-            </th>
+            <th class="corner" title={corner}><span>{corner}</span></th>
             {#each xLabels as label, i (i)}
               <th
                 class="axishdr"
+                role="columnheader" tabindex={focusRow === -1 && focusCol === i ? 0 : -1}
+                onfocus={() => { focusRow = -1; focusCol = i; }}
                 class:hover-guide={hovered?.col === i}
                 class:changed={axisChanged(xSlot, i)}
                 ondblclick={() => beginAxisEdit(xSlot, i)}
                 >{#if axisEditing?.which === xSlot && axisEditing?.index === i}<input
-                    class="celledit"
-                    use:focusEditor
+                    class="celledit" aria-invalid={!!editError} aria-describedby={editError ? 'cell-edit-error' : undefined}
+                    oninput={() => (editError = '')} use:focusEditor
                     bind:value={axisEditing.text}
                     onblur={commitAxisEdit}
-                    onkeydown={(ev) => {
-                      if (ev.key === 'Enter') commitAxisEdit();
-                      if (ev.key === 'Escape') axisEditing = null;
-                    }}
+                    onkeydown={(ev) => editorKey(ev, commitAxisEdit)}
                   />{:else}{label}{/if}</th>
             {/each}
           </tr>
@@ -353,21 +411,23 @@
             <tr>
               <th
                 class="axishdr"
+                role="rowheader" tabindex={focusRow === r && focusCol === -1 ? 0 : -1}
+                onfocus={() => { focusRow = r; focusCol = -1; }}
                 class:hover-guide={hovered?.row === r}
                 class:changed={axisChanged(ySlot, r)}
                 ondblclick={() => beginAxisEdit(ySlot, r)}
                 >{#if axisEditing?.which === ySlot && axisEditing?.index === r}<input
-                    class="celledit"
-                    use:focusEditor
+                    class="celledit" aria-invalid={!!editError} aria-describedby={editError ? 'cell-edit-error' : undefined}
+                    oninput={() => (editError = '')} use:focusEditor
                     bind:value={axisEditing.text}
                     onblur={commitAxisEdit}
-                    onkeydown={(ev) => {
-                      if (ev.key === 'Enter') commitAxisEdit();
-                      if (ev.key === 'Escape') axisEditing = null;
-                    }}
+                    onkeydown={(ev) => editorKey(ev, commitAxisEdit)}
                   />{:else}{yLabels[r] ?? String(r)}{/if}</th>
               {#each row as v, c (c)}
                 <td
+                  role="gridcell" tabindex={focusRow === r && focusCol === c ? 0 : -1}
+                  onfocus={() => { focusRow = r; focusCol = c; }}
+                  aria-selected={inRange(r, c)}
                   style:--cell-fill={$workspace.heatmap ? heatColor(toPhysical(v, map.scaling), physicalRange.min, physicalRange.max) : 'transparent'}
                   class:hover-guide={hovered?.row === r || hovered?.col === c}
                   onpointerenter={() => (hovered = { row: r, col: c })}
@@ -376,14 +436,11 @@
                   onclick={(ev) => clickCell(r, c, ev.shiftKey)}
                   ondblclick={() => beginEdit(r, c)}
                 >{#if editing?.r === r && editing?.c === c}<input
-                      class="celledit"
-                      use:focusEditor
+                      class="celledit" aria-invalid={!!editError} aria-describedby={editError ? 'cell-edit-error' : undefined}
+                      oninput={() => (editError = '')} use:focusEditor
                       bind:value={editing.text}
                       onblur={commitEdit}
-                      onkeydown={(ev) => {
-                        if (ev.key === 'Enter') commitEdit();
-                        if (ev.key === 'Escape') editing = null;
-                      }}
+                      onkeydown={(ev) => editorKey(ev, commitEdit)}
                     />{:else}{formatPhysical(v, map.scaling)}{/if}</td>
               {/each}
             </tr>
@@ -398,9 +455,10 @@
   .mapview {
     position: absolute;
     inset: 0;
-    display: flex;
-    flex-direction: column;
+    display: grid;
+    grid-template-rows: minmax(0, max-content) minmax(min(100%, calc(var(--table-font) * 3 + 52px)), 1fr);
   }
+  .map-controls { overflow: auto; }
   header {
     padding: 16px 18px 10px;
     display: flex;
@@ -441,6 +499,8 @@
     cursor: cell;
     background: var(--cell-fill);
   }
+  [tabindex]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+  .entry-error { color: #ffb3aa; padding: 2px 18px; }
   td.hover-guide { box-shadow: inset 0 0 0 100px #ffffff09; }
   th.hover-guide { color: #fff; background: #344c68; }
   th.axishdr {

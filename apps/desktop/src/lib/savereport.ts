@@ -88,12 +88,12 @@ export function saveVerdict(args: {
   return { kind: 'corrected' };
 }
 
-export function verdictHeadline(v: SaveVerdict): string {
+export function verdictHeadline(v: SaveVerdict, correctedBytes: number): string {
   switch (v.kind) {
     case 'corrected':
-      return 'Checksums corrected and verified on disk.';
+      return correctedBytes ? 'Checksums corrected and verified on disk.' : 'Applicable checksums verified on disk. No correction was needed.';
     case 'covered-by-uncorrected':
-      return `Checksums corrected, but ${v.coveredBytes} edited byte(s) fall inside the "${v.checksumId}" checksum, which this tool does not recompute.`;
+      return `${correctedBytes ? 'Checksums corrected, but ' : 'Saved. '}${v.coveredBytes} edited byte(s) fall inside the "${v.checksumId}" checksum, which this tool does not recompute.`;
     case 'unrecognised':
       return 'Written verbatim — NOT checksum-corrected. No family module recognises this image.';
     case 'structure-changed':

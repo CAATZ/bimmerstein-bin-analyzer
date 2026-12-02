@@ -1,5 +1,6 @@
 <!-- apps/desktop/src/components/AxisPickerDialog.svelte -->
 <script lang="ts">
+  import { modalFocus } from '../lib/modalfocus.js';
   import { onMount } from 'svelte';
   import type { AxisLibEntry } from '@binanalyzer/core';
   import * as actions from '../store/actions.js';
@@ -26,7 +27,7 @@
   }
 </script>
 
-<div class="overlay" role="dialog" aria-label="Pick axis from library">
+<div class="overlay" role="dialog" aria-modal="true" use:modalFocus={oncancel} aria-label="Pick axis from library">
   <div class="dialog">
     <h3>Pick axis from library</h3>
     {#if entries.length === 0}

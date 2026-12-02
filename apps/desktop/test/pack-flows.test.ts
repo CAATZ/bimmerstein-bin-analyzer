@@ -7,7 +7,7 @@ import * as a from '../src/store/actions.js';
 import { exportPackFlow, openPackFlow } from '../src/platform/flows.js';
 import { pendingPack, toasts, workingBytes } from '../src/store/stores.js';
 import { ms41TuneImage } from './ms41-image.js';
-import { FakeHost } from './flows.test.js';
+import { FakeHost } from './fake-host.js';
 
 const packJson = (calId: string): string =>
   serializePack({
@@ -31,7 +31,6 @@ const packJson = (calId: string): string =>
 
 const lastToast = (): string => get(toasts).at(-1)?.text ?? '';
 
-/** FakeHost is the shared in-memory host, already exported from flows.test.ts. */
 const hostWithPack = (json: string): FakeHost => {
   const h = new FakeHost();
   h.openAnswers = ['/p.binpack.json'];
@@ -57,6 +56,13 @@ const seed = (): void => {
 };
 
 describe('openPackFlow', () => {
+  it('discards a pack read for a previous image', async () => {
+    const host = hostWithPack(packJson('12'));
+    const reading = openPackFlow(host);
+    a.setBin(createBinImage(tuneWithId('99'), 'other.bin'));
+    await reading;
+    expect(get(pendingPack)).toBeNull();
+  });
   beforeEach(seed);
 
   it('refuses a pack whose CAL-ID differs, naming both, and queues nothing', async () => {

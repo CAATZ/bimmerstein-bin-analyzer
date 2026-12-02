@@ -1,5 +1,6 @@
 <!-- apps/desktop/src/components/ChecksumDialog.svelte -->
 <script lang="ts">
+  import { modalFocus } from '../lib/modalfocus.js';
   import { onMount } from 'svelte';
   import { checksumReport } from '../store/stores.js';
   import * as actions from '../store/actions.js';
@@ -13,8 +14,8 @@
   });
 </script>
 
-<div class="backdrop">
-  <div class="dialog" role="dialog" aria-label="Checksums">
+<div class="report-backdrop">
+  <div class="dialog" role="dialog" aria-modal="true" use:modalFocus={onClose} aria-label="Checksums">
     <h2>Checksums</h2>
     {#if $checksumReport}
       <!-- Own scroll container: a flex child with overflow:visible defeats
@@ -50,9 +51,6 @@
 </div>
 
 <style>
-  .backdrop { position: fixed; inset: 0; background: rgba(0,0,0,0.5); display: grid; place-items: center; }
-  .dialog { display: flex; flex-direction: column; max-height: 80vh; min-width: 34rem;
-            padding: 1rem; background: var(--bg, #1e1e1e); border-radius: 6px; }
   .rows { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
   .row { display: grid; grid-template-columns: 10rem 14rem 1fr auto auto; gap: .5rem;
          padding: .25rem 0; font-family: monospace; font-size: .85rem; }

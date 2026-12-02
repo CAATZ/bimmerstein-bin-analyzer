@@ -5,7 +5,7 @@ import type { ValueFormat } from './types.js';
  * physical = raw * factor + offset; toPhysical/toRaw are exact inverses for
  * affine scalings. When scaling.rawExpression is set (non-affine import),
  * toPhysical returns the raw value unchanged — callers must surface the
- * "unscaled" warning. Implemented in plan Phase 1 (TDD).
+ * "unscaled" warning.
  */
 export function toPhysical(raw: number, scaling: Scaling): number {
   if (scaling.rawExpression !== undefined) return raw;

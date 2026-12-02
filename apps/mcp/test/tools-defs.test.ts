@@ -29,6 +29,16 @@ async function withDef(): Promise<{ deps: ReturnType<typeof fakeDeps>; binId: st
 }
 
 describe('import_definition', () => {
+  it('preserves explicitly imported file addresses on XML export', async () => {
+    const deps = fakeDeps({ bins: { '/full.bin': new Uint8Array(0x40000) } });
+    const { binId } = payload(await call(openBinTool, { path: '/full.bin' }, deps));
+    const imported = payload(await call(importDefinitionTool, { binId, xml: DEF, frame: 'file' }, deps));
+    expect(imported['importedMaps']).toBe(2);
+    const output = payload(await call(exportDefinitionTool, { binId, format: 'romraider' }, deps));
+    expect(output['maps']).toBe(2);
+    expect(output['unframed']).toBe('none');
+    expect(output['content']).toContain('storageaddress="1000"');
+  });
   it('imports from an inline string with no framing on a partial', async () => {
     const deps = fakeDeps({ bins: { '/b/p.bin': PARTIAL } });
     const { binId } = payload<{ binId: string }>(await call(openBinTool, { path: '/b/p.bin' }, deps));
@@ -78,6 +88,14 @@ describe('import_definition', () => {
 });
 
 describe('export_definition', () => {
+  it('uses the confirmed definition when an explicit ID is also present in imported maps', async () => {
+    const { deps, binId } = await withDef();
+    const entry = (await deps.store.get(binId))!;
+    const imported = entry.imported!.maps[0]!;
+    entry.confirmed = [{ ...imported, name: 'Reviewed fuel' }];
+    const out = payload(await call(exportDefinitionTool, { binId, format: 'json', source: 'ids', mapIds: [imported.id] }, deps));
+    expect(JSON.parse(String(out['content']))[0].name).toBe('Reviewed fuel');
+  });
   it('round-trips RomRaider back through the importer', async () => {
     const { deps, binId } = await withDef();
     const out = payload(await call(exportDefinitionTool, { binId, format: 'romraider', romId: 'TESTROM' }, deps));

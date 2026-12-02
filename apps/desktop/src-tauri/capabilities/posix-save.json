@@ -1,0 +1,7 @@
+{
+  "identifier": "posix-save",
+  "description": "Check file identity on the open save handle",
+  "platforms": ["linux", "macOS"],
+  "windows": ["main"],
+  "permissions": ["fs:allow-open", "fs:allow-stat", "fs:allow-fstat", "fs:allow-ftruncate", "fs:allow-write"]
+}

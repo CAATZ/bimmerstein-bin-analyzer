@@ -1,13 +1,13 @@
 <!-- apps/desktop/src/components/Toolbar.svelte -->
 <script lang="ts">
-  import { bin, coPilotEnabled, editJournal, maps, potentialMaps, saveTarget, scanStatus, selection, showOriginal, transposeMaps, viewParams, workingBytes, type ViewMode } from '../store/stores.js';
+  import { bin, coPilotEnabled, editJournal, maps, potentialMaps, projectDirty, selectedMap, saveTarget, scanStatus, selection, showOriginal, transposeMaps, viewParams, workingBytes, type ViewMode } from '../store/stores.js';
   import { undoState } from '../store/undo.js';
   import logo from '../../src-tauri/icons/bimmerstein-blue.svg';
   import * as actions from '../store/actions.js';
   import { tauriHost } from '../platform/tauri.js';
   import {
     closeBinFlow, exportFlow, exportPackFlow, importDef, openBinFlow, openPackFlow, openProjectFlow, pickDefFlow,
-    saveProjectFlow, type ExportKind,
+    saveProjectFlow, type ExportKind, type PickedDef,
   } from '../platform/flows.js';
   import { cancelScan, runScan } from '../worker/controller.js';
   import RomPickerDialog from './RomPickerDialog.svelte';
@@ -26,11 +26,7 @@
     { mode: 'map', label: 'Table' }, { mode: '3d', label: '3D' },
   ];
   let commands: HTMLElement;
-  const dirty = $derived.by(() => {
-    if (!$workingBytes || $editJournal.size === 0) return false;
-    void $saveTarget;
-    return actions.isDirty();
-  });
+  const dirty = $derived(actions.isDirty($workingBytes, $editJournal.size, $saveTarget));
   function closeMenus(event: Event): void {
     for (const menu of commands.querySelectorAll('details[open]')) {
       if (event instanceof KeyboardEvent) {
@@ -41,22 +37,27 @@
     }
   }
   let exportKind: ExportKind = $state('csv');
-  let pendingDef: { xml: string; romIds: string[] } | null = $state(null);
+  let pendingDef = $state.raw<(PickedDef & { image: NonNullable<typeof $bin> }) | null>(null);
   let axisLibOpen = $state(false);
   let familiesOpen = $state(false);
   let aboutOpen = $state(false);
   let aboutSummary: HTMLElement;
   const confirmed = $derived($selection?.mapId !== undefined && $maps.some((map) => map.id === $selection?.mapId));
-  const selectedMap = $derived([...$maps, ...$potentialMaps].find((map) => map.id === $selection?.mapId));
+
+  $effect(() => {
+    if (pendingDef && pendingDef.image !== $bin) pendingDef = null;
+  });
 
   async function onOpenBin(): Promise<void> {
-    if (await openBinFlow(tauriHost)) runScan(); // locked decision 5: auto-scan on open
+    if (await openBinFlow(tauriHost)) runScan();
   }
 
   async function onImportDef(): Promise<void> {
+    const image = $bin;
+    if (!image) return;
     const picked = await pickDefFlow(tauriHost);
-    if (picked === null) return;
-    if (picked.romIds.length > 1) pendingDef = picked; // rom picker dialog
+    if (!picked || image !== $bin) return;
+    if (picked.romIds.length > 1) pendingDef = { ...picked, image };
     else await importDef(tauriHost, picked.xml, picked.romIds[0]);
   }
 </script>
@@ -80,7 +81,7 @@
     <option value="csv">CSV</option><option value="json">JSON</option>
     <option value="romraider">RomRaider XML</option><option value="xdf">TunerPro XDF</option>
   </select></label>
-  <button onclick={() => void exportFlow(tauriHost, exportKind)} disabled={$maps.length === 0}>Export</button>
+  <button onclick={() => void exportFlow(tauriHost, exportKind)} disabled={$maps.length === 0 && (!(exportKind === 'csv' || exportKind === 'json') || !$potentialMaps.length)}>Export</button>
   <button onclick={() => void exportPackFlow(tauriHost)} disabled={$bin === null}>Export Pack</button>
   <button onclick={() => void openPackFlow(tauriHost)} disabled={$bin === null}>Apply Pack</button>
     </div>
@@ -88,8 +89,8 @@
    <details>
     <summary>Edit</summary>
     <div class="command-menu">
-      <button disabled={!$undoState.canUndo} onclick={actions.undo}>Undo <kbd>Ctrl+Z</kbd></button>
-      <button disabled={!$undoState.canRedo} onclick={actions.redo}>Redo <kbd>Ctrl+Y</kbd></button>
+      <button disabled={!$undoState.canUndo || ($showOriginal && $viewParams.viewMode === 'map')} onclick={actions.undo}>Undo <kbd>Ctrl+Z</kbd></button>
+      <button disabled={!$undoState.canRedo || ($showOriginal && $viewParams.viewMode === 'map')} onclick={actions.redo}>Redo <kbd>Ctrl+Y</kbd></button>
       <button disabled={!$selection} onclick={actions.confirmSelection}>Confirm selection <kbd>K</kbd></button>
       <button disabled={!$selection} onclick={actions.optimizeValueRange}>Optimize range <kbd>Ctrl+B</kbd></button>
       <button disabled={!$bin} aria-pressed={$showOriginal} onclick={() => showOriginal.update((v) => !v)}>Original values <kbd>F11</kbd></button>
@@ -116,7 +117,10 @@
   </nav>
   <div class="file-identity" title={$bin ? `${$bin.name}\n${$bin.size.toLocaleString()} bytes\nSHA-256 ${$bin.sha256}` : 'BimmerStein Bin Analyzer'}>
     <strong>{$bin?.name ?? 'Bin Analyzer'}</strong>
-    {#if $bin}<span class:unsaved={dirty}>{dirty ? 'Unsaved BIN changes' : $saveTarget ? 'BIN saved' : 'BIN unchanged'}</span>{/if}
+    {#if $bin}
+      <span class:unsaved={dirty}>{dirty ? 'Unsaved BIN changes' : $saveTarget ? 'BIN saved' : 'BIN unchanged'}</span>
+      {#if $projectDirty}<span class="unsaved">Unsaved project</span>{/if}
+    {/if}
   </div>
  </div>
  <div class="toolbar">
@@ -167,7 +171,7 @@
   <button
     class:active={$transposeMaps}
     aria-pressed={$transposeMaps}
-    disabled={!selectedMap || selectedMap.rows < 2 || selectedMap.cols < 2}
+    disabled={!$selectedMap || $selectedMap.rows < 2 || $selectedMap.cols < 2}
     title="Swap rows and columns in the table, 3D view and preview. Stored data stays unchanged."
     onclick={actions.toggleMapTranspose}
   >Swap X/Y</button>
@@ -175,7 +179,7 @@
   {#if $bin && $selection}
   <div class="selection-actions" role="group" aria-label="Selection confirmation">
     <span class="selection-summary" title="Selected file address and stored dimensions">
-      0x{$selection.start.toString(16).toUpperCase()} · {selectedMap ? `${selectedMap.rows}×${selectedMap.cols}` : `${$selection.end - $selection.start} B`}
+      0x{$selection.start.toString(16).toUpperCase()} · {$selectedMap ? `${$selectedMap.rows}×${$selectedMap.cols}` : `${$selection.end - $selection.start} B`}
     </span>
     <button class="confirm-selection" class:confirmed disabled={confirmed}
       aria-label={confirmed ? 'Confirmed map' : 'Confirm selection'}
@@ -189,7 +193,7 @@
  </div>
 </header>
 
-{#if pendingDef !== null}
+{#if pendingDef !== null && pendingDef.image === $bin}
   <RomPickerDialog
     romIds={pendingDef.romIds}
     onpick={(romId) => {

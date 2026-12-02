@@ -91,11 +91,6 @@ function resolve(m: MapDef, row: PreviewInput, allMaps: readonly MapDef[]): Targ
   };
 }
 
-// formatPhysical takes a RAW value and applies toPhysical itself. Passing it an
-// already-converted physical value double-scales — the exact bug the 1D-curve
-// Phase 2 work hit. Do not "fix" this by wrapping it in toPhysical.
-const show = (raw: number, scaling: Scaling): string => formatPhysical(raw, scaling);
-
 /**
  * Build what the panel renders. A DRY RUN: it calls quantise and reads the
  * buffer, and writes nothing — every flag below is computed, not promised.
@@ -138,8 +133,8 @@ export function previewEdits(args: {
       label,
       beforeRaw,
       afterRaw,
-      beforePhysical: show(beforeRaw, scaling),
-      afterPhysical: show(afterRaw, scaling),
+      beforePhysical: formatPhysical(beforeRaw, scaling),
+      afterPhysical: formatPhysical(afterRaw, scaling),
       clamped: q.clamped,
       noChange: q.editable && afterRaw === beforeRaw,
       stale: beforeRaw !== row.expectedRaw,

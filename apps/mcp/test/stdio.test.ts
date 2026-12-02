@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import packageInfo from '../package.json' with { type: 'json' };
 
 const LAUNCHER = fileURLToPath(new URL('../bin/bimmerstein-mcp.mjs', import.meta.url));
 const FIXTURE = fileURLToPath(new URL('../../../fixtures/synthetic/synth-1.bin', import.meta.url));
@@ -69,8 +70,9 @@ describe('stdio server (real launcher, real JSON-RPC)', () => {
       capabilities: {},
       clientInfo: { name: 'plan-test', version: '0' },
     });
-    const result = init['result'] as { serverInfo?: { name?: string }; instructions?: string };
+    const result = init['result'] as { serverInfo?: { name?: string; version?: string }; instructions?: string };
     expect(result.serverInfo?.name).toBe('bimmerstein-bin-analyzer');
+    expect(result.serverInfo?.version).toBe(packageInfo.version);
     expect(result.instructions).toContain('UNTRUSTED DATA');
     client.notify('notifications/initialized');
 

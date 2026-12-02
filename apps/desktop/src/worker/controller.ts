@@ -44,7 +44,3 @@ export function runScan(): void {
 export function cancelScan(): void {
   client.cancel();
 }
-
-export function scanRunning(): boolean {
-  return client.running;
-}

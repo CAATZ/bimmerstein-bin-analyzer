@@ -1,11 +1,10 @@
 <!-- apps/desktop/src/components/Sidebar.svelte -->
 <script lang="ts">
-  import type { MapDef } from '@binanalyzer/core';
+  import { isSwitch, type MapDef } from '@binanalyzer/core';
   import { mapFilter, maps, potentialMaps, selection } from '../store/stores.js';
   import { DEFAULT_WORKSPACE, setWorkspace, workspace } from '../store/workspace.js';
   import * as actions from '../store/actions.js';
   import { isCurveShaped } from '../lib/curvedata.js';
-  import { isSwitch } from '../lib/switchdata.js';
   import MapPropertiesDialog from './MapPropertiesDialog.svelte';
   import { DEFAULT_MAP_FILTER, DETECTION_METHODS, detectionDescription, filterMaps, type MapFilter } from '../lib/mapfilter.js';
 
@@ -47,16 +46,19 @@
     </div>
     {#if filtered}<button onclick={() => actions.setMapFilter(DEFAULT_MAP_FILTER)}>Clear filters</button>{/if}
   </div>
-  {#if selectedPotential}
-    <details class="evidence"><summary>Detection evidence</summary>
-      <p aria-label="Detection evidence">{detectionDescription(selectedPotential)}</p>
+  {#if $potentialMaps.length}
+  {#key !!selectedPotential}
+    <details class="evidence" class:inactive={!selectedPotential} inert={!selectedPotential}>
+      <summary>Detection evidence</summary>
+      {#if selectedPotential}<p aria-label="Detection evidence">{detectionDescription(selectedPotential)}</p>{/if}
     </details>
+  {/key}
   {/if}
   <h2>Maps ({filtered ? `${shownMaps.length}/` : ''}{$maps.length})</h2>
   <ul>
     {#each shownMaps as m (m.id)}
       <li class:selected={$selection?.mapId === m.id}>
-        <button class="row" onclick={() => actions.selectMap(m)} title={m.name}>
+        <button class="row" aria-current={$selection?.mapId === m.id ? 'true' : undefined} onclick={() => actions.selectMap(m)} title={m.name}>
           <span class="map-label"><span class="name">{m.name}</span>
             <span class="addr">0x{m.address.toString(16).toUpperCase()} · {m.rows}×{m.cols}</span>
           </span>
@@ -78,7 +80,7 @@
       {@const tier = m.detector ? DETECTION_METHODS[m.detector] : undefined}
       <li class:selected={$selection?.mapId === m.id}>
         <button
-          class="row"
+          class="row" aria-current={$selection?.mapId === m.id ? 'true' : undefined}
           title="{m.name} — {detectionDescription(m)} Click: select+jump · double-click: promote"
           onclick={() => actions.selectMap(m)}
           ondblclick={() => {
@@ -132,6 +134,7 @@
   .filter-row select { width: 50%; min-width: 0; }
   .evidence, .no-results { font-size: 12px; color: var(--fg-dim); margin: 8px 4px; line-height: 1.4; }
   .evidence { padding: 8px; border: 1px solid var(--border); border-radius: 6px; }
+  .evidence.inactive { visibility: hidden; }
   .evidence summary { cursor: pointer; }
   .evidence p { max-height: 8em; overflow: auto; margin: 8px 0 0; }
 </style>

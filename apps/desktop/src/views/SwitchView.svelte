@@ -1,19 +1,15 @@
 <!-- apps/desktop/src/views/SwitchView.svelte -->
 <script lang="ts">
-  import { maps, potentialMaps, selection, workingBytes } from '../store/stores.js';
-  import { isSwitch, matchSwitchState } from '../lib/switchdata.js';
-  import type { MapDef } from '@binanalyzer/core';
+  import { editJournal, selectedMap, showOriginal, workingBytes } from '../store/stores.js';
+  import { bytesForDisplay } from '../lib/diffcells.js';
+  import { isSwitch, matchSwitchState } from '@binanalyzer/core';
 
-  const map = $derived.by((): MapDef | undefined => {
-    const sel = $selection;
-    if (!sel || sel.mapId === undefined) return undefined;
-    return [...$maps, ...$potentialMaps].find((x) => x.id === sel.mapId);
-  });
+  const map = $derived($selectedMap);
   const match = $derived.by(() => {
     const wb = $workingBytes;
     const m = map;
     if (!wb || !m || !isSwitch(m)) return undefined;
-    return matchSwitchState(wb, m);
+    return matchSwitchState(bytesForDisplay(wb, $showOriginal, $editJournal), m);
   });
   /** Index of the row to highlight — the FIRST state whose DATA equals the
    *  actual bytes (matchSwitchState matches by data; duplicate NAMES may
@@ -33,6 +29,9 @@
   {#if map && map.states && match}
     <div class="head">
       {map.name} — {map.rows} byte{map.rows === 1 ? '' : 's'} @ 0x{map.address.toString(16).toUpperCase()}{map.category ? ` · ${map.category}` : ''}
+      {#if $showOriginal}
+        <button title="Return to working values (F11)" onclick={() => showOriginal.set(false)}>Original values · Return to working</button>
+      {/if}
     </div>
     {#if match.matched !== undefined}
       <div class="verdict matched">State: {match.matched}</div>

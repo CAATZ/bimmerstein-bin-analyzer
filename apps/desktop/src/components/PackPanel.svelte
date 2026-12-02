@@ -1,5 +1,6 @@
 <!-- apps/desktop/src/components/PackPanel.svelte -->
 <script lang="ts">
+  import { modalFocus } from '../lib/modalfocus.js';
   import { onDestroy } from 'svelte';
   import { formatPhysical, type Scaling } from '@binanalyzer/core';
   import { applyPackRows, popModal, pushModal, pushToast } from '../store/actions.js';
@@ -63,7 +64,7 @@
 
 {#if current !== null}
   <div class="backdrop">
-    <div class="panel" role="dialog" aria-modal="true" aria-label={current.pack.title}>
+    <div class="panel" role="dialog" aria-modal="true" use:modalFocus={() => pendingPack.set(null)} aria-label={current.pack.title}>
       <h2>{current.pack.title}</h2>
       <p class="reason">from {current.fileName} · calibration {current.pack.source.calId}</p>
       {#if current.pack.notes}<p class="reason">{current.pack.notes}</p>{/if}

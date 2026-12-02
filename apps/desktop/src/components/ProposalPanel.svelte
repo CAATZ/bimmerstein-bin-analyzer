@@ -1,8 +1,9 @@
 <!-- apps/desktop/src/components/ProposalPanel.svelte -->
 <script lang="ts">
+  import { modalFocus } from '../lib/modalfocus.js';
   import { onDestroy } from 'svelte';
   import { popModal, pushModal } from '../store/actions.js';
-  import { maps, potentialMaps, proposals, workingBytes, type ProposedChange } from '../store/stores.js';
+  import { axisLibrary, maps, potentialMaps, proposals, workingBytes, type ProposedChange } from '../store/stores.js';
   import {
     initialChecked, isEditRow, nonMonotonicAxes, previewEdits, type PreviewInput,
   } from '../lib/editpreview.js';
@@ -76,11 +77,28 @@
       const m = change['addMap'] as { name?: string; address?: number };
       return `add "${m.name ?? '?'}" at 0x${(m.address ?? 0).toString(16).toUpperCase()}`;
     }
-    const target = String(change['mapId'] ?? change['entryId'] ?? 'new axis entry');
-    const fields = Object.keys(change).filter(
-      (k) => k !== 'id' && k !== 'mapId' && k !== 'entryId' && k !== 'op'
-    );
-    return `${target}: ${fields.join(', ')}`;
+    const map = [...$maps, ...$potentialMaps].find(m => m.id === change.mapId);
+    const entry = $axisLibrary.find(e => e.id === change.entryId);
+    const target = map ? map.name + ' · 0x' + map.address.toString(16).toUpperCase()
+      : entry?.name ?? String(change.mapId ?? change.entryId ?? 'New axis entry');
+    const before = (map ?? entry ?? {}) as Record<string, unknown>;
+    const lines = [target];
+    for (const [key, value] of Object.entries(change)) {
+      if (['id', 'op', 'mapId', 'entryId'].includes(key)) continue;
+      if (['promote', 'remove', 'restamp'].includes(key) && value === true) {
+        lines.push(key);
+      } else if (key === 'scaling' && value && typeof value === 'object') {
+        const previous = map?.scaling ?? {};
+        for (const field of new Set([...Object.keys(previous), ...Object.keys(value)])) {
+          detail(field, (previous as Record<string, unknown>)[field], (value as Record<string, unknown>)[field]);
+        }
+      } else detail(key, before[key], value);
+    }
+    function detail(label: string, from: unknown, to: unknown) {
+      const display = (v: unknown) => v == null || v === '' ? '—' : typeof v === 'object' ? JSON.stringify(v) : String(v);
+      if (JSON.stringify(from) !== JSON.stringify(to)) lines.push(label + ': ' + display(from) + ' → ' + display(to));
+    }
+    return lines.join('\n');
   }
 
   const setAll = (value: boolean): void => {
@@ -90,7 +108,7 @@
 
 {#if proposal !== undefined}
   <div class="backdrop">
-    <div class="panel" role="dialog" aria-modal="true" aria-label={proposal.title}>
+    <div class="panel" role="dialog" aria-modal="true" use:modalFocus={() => proposal && onDecide(proposal.requestId, [])} aria-label={proposal.title}>
       <h2>{proposal.title}</h2>
       {#if proposal.reason}<p class="reason">{proposal.reason}</p>{/if}
       <p class="count">
@@ -154,7 +172,7 @@
           <li>
             <label>
               <input type="checkbox" bind:checked={checked[change.id]} />
-              <span>{describe(change)}</span>
+              <span class="metadata">{describe(change)}</span>
             </label>
           </li>
         {/each}
@@ -205,6 +223,7 @@
     border-bottom: 1px solid var(--bg-raise);
   }
   .rows li { padding: 0.1rem 0; }
+  .metadata { white-space: pre-line; overflow-wrap: anywhere; }
   .rows label { display: flex; gap: 0.5rem; align-items: baseline; cursor: pointer; }
   .group { margin: 0.4rem 0 0.1rem; font-size: 0.9rem; color: var(--fg-dim); flex: 0 0 auto; }
   .warn { margin: 0; color: var(--fg-warn, #d08000); flex: 0 0 auto; }

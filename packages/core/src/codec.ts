@@ -2,14 +2,12 @@ import type { AxisDef, MapDef, ValueFormat } from './types.js';
 
 /**
  * Value codecs — the ONLY place in the codebase that decodes cell bytes.
- * Implemented in plan Phase 1 (TDD). Contracts:
  *
  * - readValue: decode one cell at `offset`; returns raw (unscaled) number.
  *   Out-of-range offset for the format width is a programming error → throw RangeError.
  * - readGrid: bulk read honoring orientation; no allocation per cell beyond
  *   the result array (hexdump rendering calls this per frame).
- * - readAxisValues (added in task 1.3): decode an AxisDef (referenced/literal/index).
- * (Rendering-oriented helpers like readRow arrive with Plan C if needed.)
+ * - readAxisValues: decode referenced, literal and index axes.
  */
 export function readValue(bytes: Uint8Array, offset: number, format: ValueFormat): number {
   const { width } = format;

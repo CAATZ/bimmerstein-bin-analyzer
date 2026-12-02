@@ -8,7 +8,7 @@ import { parsePack, type MapPack } from '@binanalyzer/formats';
 import * as a from '../src/store/actions.js';
 import { exportPackFlow, openPackFlow } from '../src/platform/flows.js';
 import { classifyPack, packGateError } from '../src/lib/packapply.js';
-import { FakeHost } from './flows.test.js';
+import { FakeHost } from './fake-host.js';
 import { checksumReport, pendingPack, workingBytes } from '../src/store/stores.js';
 import { clearUndo } from '../src/store/undo.js';
 

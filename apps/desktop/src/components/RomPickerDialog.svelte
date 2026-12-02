@@ -1,5 +1,6 @@
 <!-- apps/desktop/src/components/RomPickerDialog.svelte -->
 <script lang="ts">
+  import { modalFocus } from '../lib/modalfocus.js';
   import { onMount } from 'svelte';
   import * as actions from '../store/actions.js';
 
@@ -18,7 +19,7 @@
   });
 </script>
 
-<div class="overlay" role="dialog" aria-label="Choose rom">
+<div class="overlay" role="dialog" aria-modal="true" use:modalFocus={oncancel} aria-label="Choose rom">
   <div class="dialog">
     <h3>Multi-rom definition — choose the CAL ID</h3>
     <select size="10" bind:value={chosen}>

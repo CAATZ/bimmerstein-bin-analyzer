@@ -1,5 +1,5 @@
-import { writable, type Writable } from 'svelte/store';
-import type { AxisLibEntry, BinImage, EditJournal, MapDef, ValueFormat } from '@binanalyzer/core';
+import { derived, writable, type Writable } from 'svelte/store';
+import type { AxisLibEntry, BinImage, EditJournal, MapDef, Project, ValueFormat } from '@binanalyzer/core';
 import type { Region, ScanProgress } from '@binanalyzer/engine';
 import type { ChecksumReport } from '@binanalyzer/families';
 import type { MapPack } from '@binanalyzer/formats';
@@ -119,6 +119,10 @@ export const viewParams: Writable<ViewParams> = writable({ ...DEFAULT_VIEW_PARAM
 /** Display preference only; map definitions and cell ranges keep their original coordinates. */
 export const transposeMaps: Writable<boolean> = writable(false);
 export const selection: Writable<Selection | null> = writable(null);
+export const selectedMap = derived([selection, maps, potentialMaps], ([$selection, $maps, $potentialMaps]) => {
+  const id = $selection?.mapId;
+  return id === undefined ? undefined : $maps.find(m => m.id === id) ?? $potentialMaps.find(m => m.id === id);
+});
 /** Monotonic scroll request — views jump so `offset` is visible (instant, spec §7). */
 export const scrollRequest: Writable<{ offset: number; seq: number } | null> = writable(null);
 export const toasts: Writable<Toast[]> = writable([]);
@@ -198,3 +202,22 @@ export interface CellRange {
   c1: number;
 }
 export const cellRange: Writable<CellRange | null> = writable(null);
+
+type ProjectContent = Pick<Project, 'maps' | 'potentialMaps' | 'axisLibrary' | 'addressFrame' | 'valueDefaults'> & { bin?: Pick<BinImage, 'name' | 'sha256'> };
+export const projectContent = derived([maps, potentialMaps, axisLibrary, addressFrame, viewParams],
+  ([$maps, $potentials, $axes, $frame, $view]): ProjectContent => ({
+    maps: $maps, potentialMaps: $potentials, axisLibrary: $axes, ...($frame === 'ms41full' ? { addressFrame: $frame } : {}), valueDefaults: $view.format,
+  }));
+export const savedProjectContent = writable<ProjectContent | null>(null);
+function sameList<T>(current: T[], saved: T[]) {
+  return current === saved || (current.length === saved.length &&
+    current.every((item, index) => item === saved[index] || JSON.stringify(item) === JSON.stringify(saved[index])));
+}
+export const projectDirty = derived([projectContent, savedProjectContent, bin, saveTarget], ([current, saved, image, target]) => {
+  if (!saved || !image) return false;
+  const reference = target ?? image;
+  return (saved.bin !== undefined && (saved.bin.name !== reference.name || saved.bin.sha256 !== reference.sha256)) ||
+    !sameList(current.maps, saved.maps) || !sameList(current.axisLibrary ?? [], saved.axisLibrary ?? []) ||
+    !sameList(current.potentialMaps, saved.potentialMaps) || current.addressFrame !== saved.addressFrame ||
+    (current.valueDefaults !== saved.valueDefaults && JSON.stringify(current.valueDefaults) !== JSON.stringify(saved.valueDefaults));
+});

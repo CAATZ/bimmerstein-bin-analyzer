@@ -26,7 +26,7 @@ export const exportDefinitionTool: ToolSpec = {
       title: { type: 'string', description: 'xdf only; defaults to the bin name.' },
       internalIdAddress: { type: ['integer', 'string'], description: 'romraider only.' },
       internalIdString: { type: 'string', description: 'romraider only.' },
-      outPath: { type: 'string', description: 'Write here instead of returning the text. Requires --allow-write.' },
+      outPath: { type: 'string', description: 'Create a new file here instead of returning the text. Requires --allow-write.' },
     },
   },
   async handle(raw, deps) {
@@ -59,9 +59,10 @@ export const exportDefinitionTool: ToolSpec = {
       if (!Array.isArray(wanted) || wanted.some((x) => typeof x !== 'string')) {
         return err('"mapIds" must be an array of strings when source is "ids"');
       }
-      const pool = sourcedMaps(entry, 'all');
-      if (!pool.ok) return err(pool.error);
-      const index = new Map(pool.value.map((sm) => [sm.map.id, sm.map]));
+      // The same precedence as get_map: a reviewed definition wins an ID collision.
+      const index = new Map([
+        ...(entry.scan?.result.potentialMaps ?? []), ...(entry.imported?.maps ?? []), ...(entry.confirmed ?? []),
+      ].map(m => [m.id, m]));
       maps = [];
       for (const want of wanted as string[]) {
         const hit = index.get(want);
@@ -78,7 +79,8 @@ export const exportDefinitionTool: ToolSpec = {
     // framing exactly; a map with no SA representation is skipped loudly.
     // XDF/CSV/JSON stay in file-offset space, matching the desktop.
     let unframed: 'fo->sa' | 'none' = 'none';
-    if (format.value === 'romraider' && entry.isFullRead) {
+    const framed = entry.imported === undefined ? entry.isFullRead : entry.imported.frameApplied === 'sa->fo';
+    if (format.value === 'romraider' && framed) {
       const back = unframeDefMaps(maps);
       maps = back.maps;
       skipped.push(...back.skipped);

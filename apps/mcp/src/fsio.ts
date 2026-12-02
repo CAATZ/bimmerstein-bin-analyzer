@@ -57,9 +57,12 @@ export class NodeFileIo implements FileIo {
 
   writeText(path: string, text: string): Result<number> {
     try {
-      writeFileSync(path, text, 'utf8');
+      writeFileSync(path, text, { encoding: 'utf8', flag: 'wx' });
       return { ok: true, value: Buffer.byteLength(text, 'utf8') };
     } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === 'EEXIST') {
+        return { ok: false, error: `"${path}" already exists. Choose a new filename for the export.` };
+      }
       return { ok: false, error: `cannot write "${path}": ${message(e)}` };
     }
   }

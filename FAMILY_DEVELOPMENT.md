@@ -1,7 +1,7 @@
 # Developing ECU families
 
-This guide describes the extension contracts used by BimmerStein Bin Analyzer
-0.2.18. The application edits saved files; it does not communicate with an ECU.
+This guide explains how to extend BimmerStein Bin Analyzer with support for an
+ECU family. Family modules work with saved firmware files.
 
 ## Choose the extension you need
 

@@ -4,9 +4,9 @@
 
 **ECU Binary Analysis and Map Editing**
 
-Version 0.2.19 | Windows x64 | September 2026
+Version 0.2.20 | Windows x64 | December 2026
 
-This manual covers the 0.2.19 application. Check the version of your installed
+This manual covers the 0.2.20 application. Check the version of your installed
 release if a control described here is missing. Screenshots use synthetic
 demonstration data; they are not tuning recommendations or real ECU calibrations.
 
@@ -390,9 +390,12 @@ Changed cells/axis headers are highlighted. The status bar counts changed
 journal is relative to the file as opened, so its changed-byte count can remain
 after a successful save to a separate output.
 
-Use **Ctrl+Z** for undo and **Ctrl+Shift+Z** for redo. **F11** toggles original
-values in the table/curve display for comparison; the original-value badge
-identifies that mode. The 3D surfaces continue to show working data.
+Press **Tab** to enter the table, use the arrow keys to move between cells and
+axis headers, and press **Enter** to edit. **Escape** cancels the draft.
+Use **Ctrl+Z** for undo and **Ctrl+Y** or **Ctrl+Shift+Z** for redo.
+**F11** shows the original table values, curve or switch state for read-only comparison. Press
+**F11** again or choose **Return to working** to resume editing. The 3D
+surfaces show working data.
 
 **Revert selection** restores the selected region from the originally opened
 image. **Revert all changes** restores all byte edits to that original. Revert
@@ -461,9 +464,10 @@ bytes are unchanged. Definitions or axis metadata may still need a project save.
 Cancel retains the existing session; accepting replaces it after the new file
 can be read. There is no automatic save and no multiple-BIN tab system.
 
-The window-close button also warns about unsaved byte edits. It does not track
-unsaved project metadata separately, so save the project before quitting even
-if you have not changed a BIN value.
+Closing the window checks for unsaved project work and BIN edits separately.
+Choose **Save Project** to keep changed maps, axes and project settings,
+**Discard** to leave them behind, or **Cancel** to keep working. Saving the
+project preserves its definitions. Save the BIN separately to keep byte edits.
 
 ## 14. Exports and map packs
 
@@ -537,9 +541,9 @@ open. Finish or cancel a numeric edit before using workspace shortcuts.
 | P | Toggle the 3D preview |
 | Ctrl+B | Optimize the visible raw-value range |
 | Ctrl+Z | Undo |
-| Ctrl+Shift+Z | Redo |
+| Ctrl+Y or Ctrl+Shift+Z | Redo |
 | + / - | Increase / decrease the selected values by a raw storage step |
-| F11 | Toggle original-value comparison in table/curve view |
+| F11 | Compare original and working values for a table, curve or switch |
 | Enter / Escape | Commit / cancel the active numeric editor |
 | Left / Right on the sidebar divider | Narrow / widen the sidebar |
 | Home on the sidebar divider | Restore its default width |

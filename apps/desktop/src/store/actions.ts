@@ -13,7 +13,7 @@ import {
   pendingPack,
   potentialMaps,
   proposals, regions,
-  saveTarget,
+  projectContent, savedProjectContent, showOriginal, saveTarget,
   scanStatus, scrollRequest, selection, toasts, transposeMaps, viewParams, workingBytes,
   type CellRange, type SaveTarget, type Selection, type Toast, type ViewMode,
 } from './stores.js';
@@ -38,8 +38,9 @@ const BYTE_FORMAT: ValueFormat = { width: 1, signed: false, endianness: 'little'
 
 let toastSeq = 0;
 let scrollSeq = 0;
-let manualSeq = 0;
+const manualId = (): string => `manual-${crypto.randomUUID()}`;
 let modalDepth = 0;
+let initialBinScan = false;
 
 /**
  * The family checksum module resolved for the LOADED bin (I4, final
@@ -83,6 +84,9 @@ export function requestScroll(offset: number): void {
 /** Test/reset hook — also the app-quit-to-blank state. */
 export function resetStores(): void {
   mapFilter.set({ ...DEFAULT_MAP_FILTER });
+  savedProjectContent.set(null);
+  initialBinScan = false;
+  showOriginal.set(false);
   bin.set(null);
   binPath.set(null);
   maps.set([]);
@@ -137,6 +141,9 @@ export function setBin(image: BinImage): void {
   lastSave.set(null);
   cellRange.set(null); // a new bin is a new address space — a stale range's mapId would be meaningless
   clearUndo();
+  showOriginal.set(false);
+  initialBinScan = true;
+  savedProjectContent.set(get(projectContent));
 }
 
 /** Records where the loaded bin came from. Call AFTER setBin, which clears it. */
@@ -152,20 +159,12 @@ export function setLastSave(o: SaveOutcome | null): void {
   lastSave.set(o);
 }
 
-/**
- * Are there byte changes not yet on disk?
- *
- * Computed EXACTLY, on demand, and never cached in a flag: a flag set by every
- * mutation would still claim "unsaved" after undoing back to the state that was
- * saved. Hashing 256 KB costs low single-digit milliseconds and only happens
- * where the user is about to lose something — the three discard prompts and the
- * project-save warning.
- */
-export function isDirty(): boolean {
-  const working = get(workingBytes);
-  if (working === null || get(editJournal).size === 0) return false;
-  const t = get(saveTarget);
-  return t === null || sha256Hex(working) !== t.sha256;
+/** The journal compares against the opened file. A later save establishes a new baseline. */
+export function isDirty(working = get(workingBytes), changed = get(editJournal).size, target = get(saveTarget)): boolean {
+  if (working === null) return false;
+  if (target === null) return changed > 0;
+  const currentHash = changed === 0 ? get(bin)?.sha256 : sha256Hex(working);
+  return currentHash !== target.sha256;
 }
 
 export function setChecksumReport(r: ChecksumReport | undefined): void {
@@ -289,7 +288,12 @@ export function setScanProgress(stage: ScanProgress['stage'], fraction: number):
 
 export function applyScanResult(result: ScanResult): void {
   regions.set(result.regions);
-  potentialMaps.set(result.potentialMaps);
+  const confirmed = new Set(get(maps).map(m => m.id));
+  potentialMaps.set(result.potentialMaps.filter(m => !confirmed.has(m.id)));
+  if (initialBinScan) {
+    initialBinScan = false;
+    savedProjectContent.update(saved => saved && { ...saved, potentialMaps: get(potentialMaps) });
+  }
   scanStatus.set({ state: 'done' });
 }
 
@@ -717,7 +721,7 @@ const byAddress = (x: MapDef, y: MapDef): number => x.address - y.address || x.i
 export function promoteMap(id: string): boolean {
   const pots = get(potentialMaps);
   const found = pots.find((m) => m.id === id);
-  if (!found) return false;
+  if (!found || get(maps).some(m => m.id === id)) return false;
   // exactOptionalPropertyTypes: REMOVE confidence AND detector by destructuring —
   // both are valid only on 'auto' maps (core validateMapDef), never set undefined.
   const { confidence: _confidence, detector: _detector, ...rest } = found;
@@ -739,7 +743,7 @@ export function addMapFromSelection(): Result<MapDef> {
   const rows = Math.floor((sel.end - sel.start) / (cols * width));
   if (rows < 1) return { ok: false, error: `selection is smaller than one ${cols}-column row` };
   const map: MapDef = {
-    id: `manual-0x${sel.start.toString(16)}-${++manualSeq}`,
+    id: manualId(),
     name: `Map 0x${sel.start.toString(16).toUpperCase()} ${rows}×${cols}`,
     address: sel.start,
     rows,
@@ -761,8 +765,7 @@ export function addMapFromSelection(): Result<MapDef> {
 export function confirmSelection(): void {
   const sel = get(selection);
   if (sel?.mapId !== undefined) {
-    if (get(potentialMaps).some((m) => m.id === sel.mapId)) {
-      promoteMap(sel.mapId);
+    if (promoteMap(sel.mapId)) {
       pushToast('info', 'Potential map promoted');
       return;
     }
@@ -1064,6 +1067,11 @@ function lineageFor(
   return get(loadedLineage) ?? undefined;
 }
 
+export function markProjectSaved(project: Project): void {
+  initialBinScan = false;
+  savedProjectContent.set(project);
+}
+
 export function projectSnapshot(): Result<Project> {
   const image = get(bin);
   if (!image) return { ok: false, error: 'no bin loaded — nothing to save' };
@@ -1148,8 +1156,18 @@ export function applyProject(image: BinImage, project: Project): ApplyProjectRep
   lastSave.set(null);
   cellRange.set(null); // a new bin is a new address space — a stale range's mapId would be meaningless
   axisLibrary.set(lib);
-  maps.set(keep(project.maps, droppedMaps).map(clearDangling).sort(byAddress));
-  potentialMaps.set(keep(project.potentialMaps, droppedPotentials).map(clearDangling)); // ENGINE RANK ORDER — never re-sort
+  // Older projects could repeat a confirmed ID after a rescan or restart.
+  const ids = new Set<string>();
+  maps.set(keep(project.maps, droppedMaps).map(clearDangling).map(m => {
+    if (ids.has(m.id)) return { ...m, id: manualId() };
+    ids.add(m.id);
+    return m;
+  }).sort(byAddress));
+  potentialMaps.set(keep(project.potentialMaps, droppedPotentials).filter(m => {
+    if (ids.has(m.id)) return false;
+    ids.add(m.id);
+    return true;
+  }).map(clearDangling));
   regions.set([]); // regions are scan output, not persisted — rescan restores dimming
   scanStatus.set({ state: 'idle' });
   selection.set(null);
@@ -1157,6 +1175,9 @@ export function applyProject(image: BinImage, project: Project): ApplyProjectRep
   addressFrame.set(project.addressFrame === 'ms41full' ? 'ms41full' : 'none');
   framePromptAnswered.set(false); // a project load brings a new bin — the frame prompt re-arms
   clearUndo(); // ...and a new bin is a new address space: undoing across it would restore a foreign session
+  initialBinScan = false;
+  showOriginal.set(false);
+  savedProjectContent.set({ ...get(projectContent), bin: { name: image.name, sha256: image.sha256 } });
   return { droppedMaps, droppedPotentials, droppedAxisEntries, clearedStamps };
 }
 

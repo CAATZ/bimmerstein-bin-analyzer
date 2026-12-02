@@ -1,6 +1,5 @@
-import type { DetectorTier, MapDef } from '@binanalyzer/core';
+import { isSwitch, type DetectorTier, type MapDef } from '@binanalyzer/core';
 import { isCurveShaped } from './curvedata.js';
-import { isSwitch } from './switchdata.js';
 
 export interface MapFilter {
   query: string;
